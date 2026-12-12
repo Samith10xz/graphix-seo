@@ -57,3 +57,17 @@ folder routes requests inward. Copies live in `deploy/hostinger/`:
 
 They strip a trailing slash *before* routing inward; otherwise `/books/` redirected to
 `/app/public/books`. Upload with File Manager if a folder is ever recreated.
+
+## Claude connector (MCP)
+
+Graphix SEO is also a remote MCP server, so Claude can use it as a custom connector.
+
+- **Endpoint:** `POST /api/mcp/<secret>` (Streamable HTTP, stateless, JSON responses). `GET`/`DELETE` return 405.
+- **Links:** each user creates links under **Claude connector** (bottom of the sidebar). A link is shown once;
+  only its SHA-256 hash is stored (`mcp_tokens`). Revoking a link stops it at once. Up to 10 per user.
+- **Permissions:** a link acts as its user and only sees projects in that user's workspaces.
+- **Rate limit:** 240 requests a minute per link (named limiter `mcp`, separate from the login form's per-IP limit).
+- **Tools:** `list_projects`, `get_project`, `create_project`, `start_crawl`, `get_crawl_status`, `list_issues`,
+  `get_issue`, `list_pages`, `get_page`, `list_keywords`, `add_keywords`, `remove_keyword`
+  (`app/Modules/Mcp/McpTools.php`).
+- **Add to Claude:** Settings → Connectors → Add custom connector → paste the link, no OAuth.

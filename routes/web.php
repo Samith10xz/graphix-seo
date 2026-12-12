@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Keywords\Http\KeywordController;
+use App\Modules\Mcp\Http\ConnectorController;
 use App\Modules\Plan\Http\StepController;
 use App\Modules\Projects\Http\ProjectController;
 use Illuminate\Support\Facades\Route;
@@ -33,6 +34,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/keywords/analyse', [KeywordController::class, 'analyse'])->name('keywords.analyse');
     Route::patch('/projects/{project}/keywords/{keyword}', [KeywordController::class, 'update'])->name('keywords.update');
     Route::delete('/projects/{project}/keywords/{keyword}', [KeywordController::class, 'destroy'])->name('keywords.destroy');
+
+    // Claude connector links (MCP)
+    Route::get('/connector', [ConnectorController::class, 'index'])->name('connector.index');
+    Route::post('/connector', [ConnectorController::class, 'store'])->name('connector.store')->middleware('throttle:10,1');
+    Route::delete('/connector/{token}', [ConnectorController::class, 'destroy'])->name('connector.destroy');
 
     // Plan steps (JSON; the step screens arrive with the Competitor Analysis tab)
     Route::patch('/steps/{step}', [StepController::class, 'update']);

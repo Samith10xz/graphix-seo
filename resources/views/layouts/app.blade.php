@@ -38,6 +38,7 @@
     @endisset
 
     <div class="side-foot">
+        <a class="nav {{ request()->routeIs('connector.*') ? 'on' : '' }}" href="{{ route('connector.index') }}">Claude connector</a>
         <div class="who">{{ auth()->user()->name }}</div>
         <form method="post" action="{{ route('logout') }}">
             @csrf

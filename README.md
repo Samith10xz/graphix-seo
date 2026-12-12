@@ -25,6 +25,12 @@ graphix-seo/
 Moving from Hostinger to a VPS later = copy the database, deploy the same repo, change the env.
 See [docs/HOSTINGER.md](docs/HOSTINGER.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Claude connector
+
+The app doubles as a remote MCP server at `/api/mcp/<secret>`, so Claude can list projects, start
+crawls, read issues and pages, and manage tracked keywords. Links are created in the app under
+**Claude connector**. See [docs/HOSTINGER.md](docs/HOSTINGER.md#claude-connector-mcp).
+
 ## Secrets
 
 Never commit real keys. They live only in `.env` on the server (git-ignored).
