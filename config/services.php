@@ -20,4 +20,9 @@ return [
     'pagespeed' => [
         'key' => env('PAGESPEED_API_KEY'),
     ],
+
+    // MCP connector (Claude). Leave MCP_BASE_URL empty to use the address the request came in on.
+    'mcp' => [
+        'base_url' => env('MCP_BASE_URL'),
+    ],
 ];

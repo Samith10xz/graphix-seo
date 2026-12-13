@@ -1383,7 +1383,12 @@ class Process implements \IteratorAggregate
         }
         $running = $this->processInformation['running'];
 
-        $this->readPipes($running && $blocking, '\\' !== \DIRECTORY_SEPARATOR || !$running);
+        $read = $this->readPipes($running && $blocking, '\\' !== \DIRECTORY_SEPARATOR || !$running);
+
+        // A read returns at most a bounded amount of output: read the rest before the pipes are closed
+        while (!$running && $read && $this->processPipes->areOpen()) {
+            $read = $this->readPipes(false, true);
+        }
 
         if ($this->fallbackStatus && $this->isSigchildEnabled()) {
             $this->processInformation = $this->fallbackStatus + $this->processInformation;
@@ -1455,8 +1460,10 @@ class Process implements \IteratorAggregate
      *
      * @param bool $blocking Whether to use blocking calls or not
      * @param bool $close    Whether to close file handles or not
+     *
+     * @return bool Whether anything was read
      */
-    private function readPipes(bool $blocking, bool $close): void
+    private function readPipes(bool $blocking, bool $close): bool
     {
         $result = $this->processPipes->readAndWrite($blocking, $close);
 
@@ -1468,6 +1475,8 @@ class Process implements \IteratorAggregate
                 $this->fallbackStatus['exitcode'] = (int) $data;
             }
         }
+
+        return (bool) $result;
     }
 
     /**
@@ -1599,7 +1608,7 @@ class Process implements \IteratorAggregate
     private function prepareWindowsCommandLine(string|array $cmd, array &$env): string
     {
         $cmd = $this->buildShellCommandline($cmd);
-        $uid = bin2hex(random_bytes(4));
+        $uid = '_'.bin2hex(random_bytes(4));
         $cmd = preg_replace_callback(
             '/"(?:(
                 [^"%!^]*+
