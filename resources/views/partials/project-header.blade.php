@@ -19,6 +19,7 @@
         </div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <a class="btn2" href="{{ route('projects.settings', $project) }}">Settings</a>
         <form method="post" action="{{ route('projects.recrawl', $project) }}">
             @csrf
             <button class="btn" type="submit" @disabled($running)>{{ $running ? 'Crawling…' : 'Re-crawl' }}</button>

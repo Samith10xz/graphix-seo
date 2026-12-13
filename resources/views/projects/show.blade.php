@@ -91,11 +91,12 @@
                 $cls = match ($step->status) { 'approved' => 'done', 'locked' => 'lk', default => 'cur' };
                 $label = match ($step->status) { 'approved' => 'Approved', 'locked' => 'Locked', 'generating' => 'Preparing data…', 'review' => 'Ready for review', default => 'Open' };
             @endphp
-            <div class="stp {{ $cls }}">
+            @php $tag = $step->status === 'locked' ? 'div' : 'a'; @endphp
+            <{{ $tag }} class="stp {{ $cls }}" @if ($tag === 'a') href="{{ route('plan.step', [$project, $step]) }}" style="text-decoration:none;color:inherit" @endif>
                 <div class="sn">STEP {{ $i + 1 }}</div>
                 <div style="font-weight:600;margin-top:4px">{{ $step->name }}</div>
                 <div style="font-size:12px;margin-top:6px;{{ $cls === 'cur' ? 'color:#3730A3;font-weight:600' : '' }}">{{ $label }}</div>
-            </div>
+            </{{ $tag }}>
         @endforeach
     </div>
 </section>

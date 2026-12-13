@@ -18,4 +18,11 @@ interface KeywordDataProvider
      * @return array<string, array{volume:?int, difficulty:?int, cpc:?float, intent:?string}>
      */
     public function keywordMetrics(array $keywords, string $country, string $language): array;
+
+    /**
+     * Organic footprint of one domain in the given location (for competitors added by hand).
+     *
+     * @return array{organic_keywords:?int, estimated_traffic:?int}
+     */
+    public function domainMetrics(string $domain, string $country, string $language): array;
 }
