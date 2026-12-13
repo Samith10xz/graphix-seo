@@ -59,8 +59,6 @@ class McpTest extends TestCase
             'issues' => [['area' => 'seo', 'severity' => 'critical', 'code' => 'broken_links', 'message' => '1 broken link(s) found.']],
             'link_status' => ['https://parcel.lk/gone/' => 404],
         ]);
-        auth()->logout();
-
         return $project->fresh();
     }
 
@@ -73,7 +71,7 @@ class McpTest extends TestCase
         $query = http_build_query([
             'response_type' => 'code', 'client_id' => $client['client_id'], 'redirect_uri' => self::REDIRECT,
             'code_challenge' => OAuthController::challengeFor(self::VERIFIER), 'code_challenge_method' => 'S256',
-            'state' => 'xyz', 'scope' => 'seo', 'resource' => 'http://localhost/mcp',
+            'state' => 'xyz', 'scope' => 'seo', 'resource' => $this->base().'/mcp',
         ]);
         $this->actingAs($user)->get('/oauth/authorize?'.$query)->assertOk()->assertSee('Allow Claude to use Graphix SEO?');
 
@@ -82,12 +80,17 @@ class McpTest extends TestCase
         $this->assertStringStartsWith(self::REDIRECT.'?', $redirect);
         parse_str(parse_url($redirect, PHP_URL_QUERY), $back);
         $this->assertSame('xyz', $back['state']);
-        auth()->logout();
 
         return $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'code' => $back['code'], 'redirect_uri' => self::REDIRECT,
             'client_id' => $client['client_id'], 'code_verifier' => self::VERIFIER,
         ])->assertOk()->json() + ['client_id' => $client['client_id'], 'code' => $back['code']];
+    }
+
+    /** Test requests are sent to APP_URL's host, so that is the public base. */
+    private function base(): string
+    {
+        return rtrim((string) config('app.url'), '/');
     }
 
     private function rpc(string $token, string $method, array $params = [], int $id = 1): TestResponse
@@ -106,13 +109,14 @@ class McpTest extends TestCase
 
     public function test_discovery_documents(): void
     {
+        $base = $this->base();
         $this->getJson('/.well-known/oauth-protected-resource/mcp')->assertOk()
-            ->assertJson(['resource' => 'http://localhost/mcp', 'authorization_servers' => ['http://localhost']]);
+            ->assertJson(['resource' => $base.'/mcp', 'authorization_servers' => [$base]]);
         $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->assertJson([
-            'issuer' => 'http://localhost',
-            'authorization_endpoint' => 'http://localhost/oauth/authorize',
-            'token_endpoint' => 'http://localhost/oauth/token',
-            'registration_endpoint' => 'http://localhost/oauth/register',
+            'issuer' => $base,
+            'authorization_endpoint' => $base.'/oauth/authorize',
+            'token_endpoint' => $base.'/oauth/token',
+            'registration_endpoint' => $base.'/oauth/register',
             'code_challenge_methods_supported' => ['S256'],
         ]);
     }
@@ -120,7 +124,7 @@ class McpTest extends TestCase
     public function test_mcp_without_token_asks_for_sign_in(): void
     {
         $response = $this->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])->assertUnauthorized();
-        $this->assertStringContainsString('resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"', $response->headers->get('WWW-Authenticate'));
+        $this->assertStringContainsString('resource_metadata="'.$this->base().'/.well-known/oauth-protected-resource/mcp"', $response->headers->get('WWW-Authenticate'));
 
         $this->withHeaders(['Authorization' => 'Bearer nope'])->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])
             ->assertUnauthorized();
