@@ -52,6 +52,15 @@ class DiscoverCompetitors implements ShouldQueue
             }
         }
 
+        // Competitors added by hand have no numbers yet: fetch their organic footprint.
+        foreach ($project->competitors()->where('included', true)->whereNull('metrics_at')->limit(15)->get() as $manual) {
+            try {
+                $manual->update($data->domainMetrics($manual->domain, $project->country, $project->language) + ['metrics_at' => now()]);
+            } catch (Throwable $e) {
+                Log::warning('Competitor metrics failed', ['domain' => $manual->domain, 'error' => $e->getMessage()]);
+            }
+        }
+
         $competitors = $project->competitors()->where('included', true)->orderByDesc('shared_keywords')->get();
 
         $insights = null;

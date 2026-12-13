@@ -124,7 +124,10 @@ final class PageAnalyzer
                 $node->parentNode?->removeChild($node);
             }
         }
-        $text = $this->text($body);
+        // Count the page's own content: <main> (or role="main") when the page marks it,
+        // so menus and footers don't pad word counts or push the opening words out of view.
+        $main = $xp->query('.//main | .//*[@role="main"]', $body)->item(0);
+        $text = $this->text($main ?? $body);
         $wordCount = count(self::words($text));
         if ($wordCount < 300) {
             $this->issue('seo', 'warning', 'thin_content', "Only {$wordCount} words of content (thin page).");

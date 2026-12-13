@@ -5,6 +5,8 @@ use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Keywords\Http\KeywordController;
 use App\Modules\Mcp\Http\ConnectorController;
 use App\Modules\Plan\Http\StepController;
+use App\Modules\Plan\Http\StepScreenController;
+use App\Modules\Projects\Http\ProjectSettingsController;
 use App\Modules\Projects\Http\ProjectController;
 use Illuminate\Support\Facades\Route;
 
@@ -40,7 +42,21 @@ Route::middleware('auth')->group(function () {
     Route::post('/connector', [ConnectorController::class, 'store'])->name('connector.store')->middleware('throttle:10,1');
     Route::delete('/connector/{token}', [ConnectorController::class, 'destroy'])->name('connector.destroy');
 
-    // Plan steps (JSON; the step screens arrive with the Competitor Analysis tab)
+    // Project settings
+    Route::get('/projects/{project}/settings', [ProjectSettingsController::class, 'edit'])->name('projects.settings');
+    Route::put('/projects/{project}/settings', [ProjectSettingsController::class, 'update'])->name('projects.settings.update');
+
+    // SEO plan step screens
+    Route::get('/projects/{project}/plan/{step}', [StepScreenController::class, 'show'])->name('plan.step');
+    Route::post('/projects/{project}/plan/{step}/approve', [StepScreenController::class, 'approve'])->name('plan.step.approve');
+    Route::post('/projects/{project}/plan/{step}/reopen', [StepScreenController::class, 'reopen'])->name('plan.step.reopen');
+    Route::post('/projects/{project}/plan/{step}/notes', [StepScreenController::class, 'notes'])->name('plan.step.notes');
+    Route::post('/projects/{project}/plan/{step}/regenerate', [StepScreenController::class, 'regenerate'])->name('plan.step.regenerate')->middleware('throttle:10,1');
+    Route::post('/projects/{project}/plan/{step}/competitors', [StepScreenController::class, 'addCompetitor'])->name('plan.competitors.add');
+    Route::patch('/projects/{project}/plan/{step}/competitors/{competitor}', [StepScreenController::class, 'toggleCompetitor'])->name('plan.competitors.toggle');
+    Route::delete('/projects/{project}/plan/{step}/competitors/{competitor}', [StepScreenController::class, 'removeCompetitor'])->name('plan.competitors.remove');
+
+    // Plan steps (JSON API)
     Route::patch('/steps/{step}', [StepController::class, 'update']);
     Route::post('/steps/{step}/approve', [StepController::class, 'approve']);
 });

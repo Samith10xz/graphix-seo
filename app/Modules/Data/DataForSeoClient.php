@@ -59,6 +59,21 @@ class DataForSeoClient implements KeywordDataProvider
         return $out;
     }
 
+    public function domainMetrics(string $domain, string $country, string $language): array
+    {
+        $result = $this->post('dataforseo_labs/google/domain_rank_overview/live', [[
+            'target' => $domain,
+            'location_code' => $this->location($country),
+            'language_code' => $language,
+        ]]);
+        $organic = $result['items'][0]['metrics']['organic'] ?? [];
+
+        return [
+            'organic_keywords' => isset($organic['count']) ? (int) $organic['count'] : null,
+            'estimated_traffic' => isset($organic['etv']) ? (int) round($organic['etv']) : null,
+        ];
+    }
+
     private function location(string $country): int
     {
         return self::LOCATIONS[strtoupper($country)]

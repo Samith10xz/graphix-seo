@@ -139,7 +139,10 @@ def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int =
     body = soup.body or soup
     for t in body(["script", "style", "noscript", "template", "svg"]):
         t.decompose()
-    text = body.get_text(" ", strip=True)
+    # Count the page's own content: <main> (or role="main") when the page marks it,
+    # so menus and footers don't pad word counts or push the opening words out of view.
+    main = body.find("main") or body.find(attrs={"role": "main"})
+    text = (main or body).get_text(" ", strip=True)
     words = _words(text)
     word_count = len(words)
     if word_count < 300:
