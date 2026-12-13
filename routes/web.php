@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Keywords\Http\KeywordController;
+use App\Modules\Mcp\Http\OAuthController;
 use App\Modules\Plan\Http\StepController;
 use App\Modules\Projects\Http\ProjectController;
 use Illuminate\Support\Facades\Route;
@@ -37,4 +38,8 @@ Route::middleware('auth')->group(function () {
     // Plan steps (JSON; the step screens arrive with the Competitor Analysis tab)
     Route::patch('/steps/{step}', [StepController::class, 'update']);
     Route::post('/steps/{step}/approve', [StepController::class, 'approve']);
+
+    // MCP connector sign-in: the consent screen Claude sends the browser to (see routes/mcp.php)
+    Route::get('/oauth/authorize', [OAuthController::class, 'showAuthorize'])->name('oauth.authorize');
+    Route::post('/oauth/authorize', [OAuthController::class, 'approve'])->middleware('throttle:30,1');
 });

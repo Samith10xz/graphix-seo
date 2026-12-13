@@ -1,4 +1,7 @@
 RewriteEngine On
+# The old address seo-new.graphixdesign.agency now redirects to seo.graphixdesign.agency.
+RewriteCond %{HTTP_HOST} ^seo-new\.graphixdesign\.agency$ [NC]
+RewriteRule ^(.*)$ https://seo.graphixdesign.agency/$1 [R=301,L]
 # Remove a trailing slash here, before the request is passed inward
 # (inside, the path would leak as /web/public/...).
 RewriteCond %{REQUEST_FILENAME} !-d
