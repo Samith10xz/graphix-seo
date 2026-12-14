@@ -181,6 +181,19 @@ class PlanTest extends TestCase
         $this->assertStringContainsString('did not accept the API key', $step->fresh()->data['notice']);
     }
 
+    public function test_retired_gemini_model_falls_back_to_current_one(): void
+    {
+        config(['ai.providers.gemini.api_key' => 'k', 'ai.providers.gemini.model' => 'gemini-2.5-flash', 'ai.providers.gemini.search_model' => 'gemini-2.5-flash', 'ai.providers.gemini.fallback_model' => 'gemini-3.8-flash']);
+        Http::fake(fn ($request) => str_contains($request->url(), 'gemini-2.5-flash')
+            ? Http::response(['error' => ['message' => 'model not found']], 404)
+            : Http::response(['candidates' => [['content' => ['parts' => [['text' => 'ok']]]]]]));
+
+        $r = app(AiManager::class)->run('search', 'test', null, system: 's', prompt: 'p', options: ['google_search' => true]);
+
+        $this->assertSame('ok', $r->text);
+        $this->assertSame('gemini-3.8-flash', $r->model);
+    }
+
     public function test_gemini_search_without_sources_finds_nothing(): void
     {
         $project = $this->project();
