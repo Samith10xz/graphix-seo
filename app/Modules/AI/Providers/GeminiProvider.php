@@ -29,14 +29,22 @@ class GeminiProvider implements AiProvider
             $generation['responseMimeType'] = 'application/json';
         }
 
+        $body = [
+            'systemInstruction' => ['parts' => [['text' => $system]]],
+            'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+            'generationConfig' => $generation,
+        ];
+        // Grounding: let Gemini run real Google searches; sources come back in groundingMetadata.
+        if ($options['google_search'] ?? false) {
+            $model = ($this->config['search_model'] ?? null) ?: $model;
+            $body['tools'] = [['google_search' => (object) []]];
+            unset($body['generationConfig']['responseMimeType']); // not allowed together with tools
+        }
+
         $response = Http::withHeaders(['x-goog-api-key' => $this->config['api_key']])
             ->timeout(config('ai.timeout', 120))
             ->retry(2, 2000, throw: false)
-            ->post("{$this->config['base_url']}/models/{$model}:generateContent", [
-                'systemInstruction' => ['parts' => [['text' => $system]]],
-                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
-                'generationConfig' => $generation,
-            ]);
+            ->post("{$this->config['base_url']}/models/{$model}:generateContent", $body);
 
         if ($response->failed()) {
             throw new RuntimeException('Gemini API error '.$response->status().': '.$response->json('error.message', $response->body()));
@@ -49,6 +57,7 @@ class GeminiProvider implements AiProvider
             model: $model,
             inputTokens: (int) $response->json('usageMetadata.promptTokenCount', 0),
             outputTokens: (int) $response->json('usageMetadata.candidatesTokenCount', 0),
+            meta: ['grounding' => $response->json('candidates.0.groundingMetadata', [])],
         );
     }
 }

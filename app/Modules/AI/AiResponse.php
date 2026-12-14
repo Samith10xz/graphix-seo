@@ -9,6 +9,8 @@ final class AiResponse
         public readonly string $model,
         public readonly int $inputTokens = 0,
         public readonly int $outputTokens = 0,
+        /** Provider extras, e.g. Gemini's groundingMetadata when Google Search was used. */
+        public readonly array $meta = [],
     ) {}
 
     /** Decode a JSON answer, tolerating ```json fences. */

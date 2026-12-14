@@ -24,6 +24,7 @@ return array(
     'App\\Modules\\Competitors\\Jobs\\DiscoverCompetitors' => $baseDir . '/app/Modules/Competitors/Jobs/DiscoverCompetitors.php',
     'App\\Modules\\Competitors\\Jobs\\SnapshotCompetitor' => $baseDir . '/app/Modules/Competitors/Jobs/SnapshotCompetitor.php',
     'App\\Modules\\Competitors\\Models\\Competitor' => $baseDir . '/app/Modules/Competitors/Models/Competitor.php',
+    'App\\Modules\\Competitors\\Services\\GeminiCompetitorFinder' => $baseDir . '/app/Modules/Competitors/Services/GeminiCompetitorFinder.php',
     'App\\Modules\\Competitors\\Services\\SnapshotService' => $baseDir . '/app/Modules/Competitors/Services/SnapshotService.php',
     'App\\Modules\\Crawler\\Analysis\\PageAnalyzer' => $baseDir . '/app/Modules/Crawler/Analysis/PageAnalyzer.php',
     'App\\Modules\\Crawler\\Analysis\\RobotsTxt' => $baseDir . '/app/Modules/Crawler/Analysis/RobotsTxt.php',

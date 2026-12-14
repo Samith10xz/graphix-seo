@@ -17,6 +17,8 @@ return [
         'writing' => env('AI_TASK_WRITING', 'claude'),
         // intent labels, page summaries at volume: cost first
         'bulk' => env('AI_TASK_BULK', 'gemini'),
+        // live Google searches (competitor discovery when DataForSEO is unavailable): Gemini only
+        'search' => env('AI_TASK_SEARCH', 'gemini'),
     ],
 
     'providers' => [
@@ -32,6 +34,8 @@ return [
             'class' => App\Modules\AI\Providers\GeminiProvider::class,
             'api_key' => env('GEMINI_API_KEY'),
             'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+            // model used with Google Search grounding (each search is billed by Google; see the pricing page)
+            'search_model' => env('GEMINI_SEARCH_MODEL', env('GEMINI_MODEL', 'gemini-2.5-flash')),
             'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
         ],
     ],

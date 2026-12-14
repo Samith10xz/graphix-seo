@@ -498,6 +498,7 @@ class ComposerStaticInit9915a41d980dd835346fc49a309026ac
         'App\\Modules\\Competitors\\Jobs\\DiscoverCompetitors' => __DIR__ . '/../..' . '/app/Modules/Competitors/Jobs/DiscoverCompetitors.php',
         'App\\Modules\\Competitors\\Jobs\\SnapshotCompetitor' => __DIR__ . '/../..' . '/app/Modules/Competitors/Jobs/SnapshotCompetitor.php',
         'App\\Modules\\Competitors\\Models\\Competitor' => __DIR__ . '/../..' . '/app/Modules/Competitors/Models/Competitor.php',
+        'App\\Modules\\Competitors\\Services\\GeminiCompetitorFinder' => __DIR__ . '/../..' . '/app/Modules/Competitors/Services/GeminiCompetitorFinder.php',
         'App\\Modules\\Competitors\\Services\\SnapshotService' => __DIR__ . '/../..' . '/app/Modules/Competitors/Services/SnapshotService.php',
         'App\\Modules\\Crawler\\Analysis\\PageAnalyzer' => __DIR__ . '/../..' . '/app/Modules/Crawler/Analysis/PageAnalyzer.php',
         'App\\Modules\\Crawler\\Analysis\\RobotsTxt' => __DIR__ . '/../..' . '/app/Modules/Crawler/Analysis/RobotsTxt.php',
