@@ -98,6 +98,8 @@
             <div><strong>Searches run:</strong> {{ implode(' · ', $sd['queries'] ?? []) ?: '—' }}</div>
             <div><strong>Sites Gemini proposed:</strong> {{ implode(', ', array_filter($sd['proposed'] ?? [])) ?: ($sd['answer_read'] ?? true ? 'none' : 'answer could not be read') }}</div>
             <div><strong>Sites in Google's results:</strong> {{ implode(', ', $sd['sources'] ?? []) ?: '—' }}</div>
+            @if (! empty($sd['finish_reason']))<div><strong>Gemini stopped because:</strong> {{ $sd['finish_reason'] }}{{ ! empty($sd['thinking_tokens']) ? ' ('.$sd['thinking_tokens'].' thinking tokens)' : '' }}</div>@endif
+            @if (! ($sd['answer_read'] ?? true) && ! empty($sd['answer_start']))<div><strong>Start of answer:</strong> <span class="mono">{{ $sd['answer_start'] }}</span></div>@endif
             @if (! empty($sd['error']))<div><strong>Error:</strong> {{ $sd['error'] }}</div>@endif
             <div class="muted xs">A proposed site is kept only when it also appears in Google's results, and big platforms (social, marketplaces, directories) are skipped.</div>
         </div>
