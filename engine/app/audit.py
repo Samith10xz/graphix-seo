@@ -21,6 +21,44 @@ QUESTION_RE = re.compile(
     re.I,
 )
 
+# Pages normally kept out of Google on purpose (same list as PageAnalyzer::UTILITY_PATH_RE).
+UTILITY_PATH_RE = re.compile(
+    r"/(tag|tags|category|categories|author|page/\d+|search|cart|basket|checkout|account|my-account|login|register"
+    r"|wp-login\.php|wp-admin|feed|thank-you|thanks|order-received)(/|$)",
+    re.I,
+)
+
+# Issues that still apply to a noindex page: they are about the server, not the content.
+NOINDEX_KEEPS = {"noindex", "slow_response", "slowish_response", "large_html"}
+
+# Statuses that mean "the server would not answer this bot", not "the page is gone".
+UNVERIFIED_STATUSES = {401, 402, 403, 405, 406, 429, 503, 999}
+
+
+def is_broken(status: int) -> bool:
+    """True for a status that proves a link is broken (0 = unreachable, 404, 410, 500…)."""
+    return status == 0 or (status >= 400 and status not in UNVERIFIED_STATUSES)
+
+
+_CHALLENGE_RE = re.compile(
+    r"<title>\s*(verifying your connection|just a moment|attention required|access denied|checking your browser)", re.I)
+
+
+def is_throttled(status: int, body: str = "") -> bool:
+    """A rate limit or bot check (Shopify/Cloudflare), not the real page."""
+    if status == 429:
+        return True
+    return status in (403, 503) and bool(_CHALLENGE_RE.search((body or "")[:4096]))
+
+
+def noindex_severity(url: str) -> tuple[str, str]:
+    path = urlparse(url).path
+    if path in ("", "/"):
+        return "critical", "The home page is set to noindex — Google will not show it."
+    if UTILITY_PATH_RE.search(path):
+        return "notice", "Set to noindex (usual for archive, search and account pages). Check it is intended."
+    return "warning", "Page is set to noindex — Google will not show it."
+
 
 def _issue(issues, area, severity, code, message):
     issues.append({"area": area, "severity": severity, "code": code, "message": message})
@@ -70,6 +108,26 @@ def _types(items) -> set[str]:
     return out
 
 
+def _main_text(soup, body, full_text: str) -> str:
+    """Main content: <main>, else a single <article>, else body without header/nav/footer/aside."""
+    import copy
+    main = soup.find("main") or soup.find(attrs={"role": "main"})
+    if main is None:
+        arts = soup.find_all("article")
+        main = arts[0] if len(arts) == 1 else None
+    root = copy.copy(main if main is not None else body)
+    # Site chrome and interface text (see PageAnalyzer::CHROME_XPATH).
+    chrome = root.find_all(["header", "nav", "footer", "aside", "button", "form", "dialog"])
+    chrome += root.find_all(attrs={"role": ["navigation", "banner", "contentinfo", "search", "dialog"]})
+    chrome += root.find_all(attrs={"aria-hidden": "true"}) + root.find_all(attrs={"hidden": True})
+    chrome += root.find_all(class_=["visually-hidden", "sr-only", "screen-reader-text"])
+    for t in chrome:
+        if not t.decomposed:
+            t.decompose()
+    text = root.get_text(" ", strip=True)
+    return text if len(_words(text)) >= 20 else full_text
+
+
 def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int = 0) -> dict:
     issues: list[dict] = []
     headers = {k.lower(): v for k, v in (headers or {}).items()}
@@ -110,7 +168,8 @@ def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int =
     robots_meta = (mr.get("content") or "").lower() if mr else ""
     noindex = "noindex" in robots_meta or "noindex" in x_robots.lower()
     if noindex:
-        _issue(issues, "seo", "critical", "noindex", "Page is set to noindex — Google will not show it.")
+        severity, message = noindex_severity(url)
+        _issue(issues, "seo", severity, "noindex", message)
 
     can = soup.find("link", rel=lambda v: v and "canonical" in [x.lower() for x in (v if isinstance(v, list) else [v])])
     canonical = urljoin(url, can.get("href")) if can and can.get("href") else ""
@@ -140,6 +199,7 @@ def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int =
     for t in body(["script", "style", "noscript", "template", "svg"]):
         t.decompose()
     text = body.get_text(" ", strip=True)
+    main_text = _main_text(soup, body, text)
     words = _words(text)
     word_count = len(words)
     if word_count < 300:
@@ -239,9 +299,12 @@ def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int =
         w = dict(WEIGHTS, notice=6) if area == "ai" else WEIGHTS
         return max(0, 100 - sum(w[i["severity"]] for i in issues if i["area"] == area))
 
-    # An error page has no content worth auditing: report the HTTP error only.
-    if status >= 400:
+    # An error page has no content worth auditing: report the HTTP error only, with no score.
+    is_error = status >= 400
+    if is_error:
         issues[:] = [i for i in issues if i["code"] == "http_error"]
+    elif noindex:
+        issues[:] = [i for i in issues if i["code"] in NOINDEX_KEEPS]
 
     return {
         "url": url,
@@ -262,7 +325,7 @@ def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int =
         "internal_links": sorted(internal),
         "external_links": sorted(external),
         "links": links,
-        "body_text": text[:100_000],
+        "body_text": main_text[:100_000],
         "schema_types": sorted(types),
         "hreflang": hreflangs,
         "open_graph": og,
@@ -276,7 +339,7 @@ def analyze_page(url: str, status: int, headers: dict, html: str, load_ms: int =
             "stats_mentions": stats,
             "avg_sentence_words": avg_sentence,
         },
-        "scores": {"seo": score("seo"), "ai": score("ai")},
+        "scores": {"seo": None, "ai": None} if is_error else {"seo": score("seo"), "ai": score("ai")},
         "issues": issues,
     }
 
@@ -285,7 +348,7 @@ AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "PerplexityBo
 
 
 def analyze_site(pages: list[dict], robots_txt: str | None, sitemap_found: bool,
-                 llms_txt_found: bool, broken: list[dict]) -> dict:
+                 llms_txt_found: bool, broken: list[dict], throttled: int = 0) -> dict:
     """Cross-page checks: duplicates, broken links, robots/sitemap/llms.txt, AI bot access."""
     from urllib.robotparser import RobotFileParser
 
@@ -309,11 +372,16 @@ def analyze_site(pages: list[dict], robots_txt: str | None, sitemap_found: bool,
 
     def dupes(field):
         seen: dict[str, list[str]] = {}
+        label: dict[str, str] = {}
         for p in pages:
-            v = (p.get(field) or "").strip().lower()
-            if v and p.get("indexable"):
+            raw = (p.get(field) or "").strip()
+            v = raw.lower()
+            can = p.get("canonical") or ""
+            canonicalised = bool(can) and _norm(can) != _norm(p["url"])
+            if v and p.get("indexable") and not canonicalised:
                 seen.setdefault(v, []).append(p["url"])
-        return [{"value": k, "urls": v} for k, v in seen.items() if len(v) > 1]
+                label.setdefault(v, raw)
+        return [{"value": label[k], "urls": v} for k, v in seen.items() if len(v) > 1]
 
     dup_titles, dup_desc = dupes("title"), dupes("description")
     if dup_titles:
@@ -322,8 +390,13 @@ def analyze_site(pages: list[dict], robots_txt: str | None, sitemap_found: bool,
         _issue(issues, "seo", "notice", "duplicate_descriptions", f"{len(dup_desc)} meta description(s) are duplicated.")
     if broken:
         _issue(issues, "seo", "critical", "broken_links", f"{len(broken)} broken link(s) found.")
+    if throttled:
+        _issue(issues, "seo", "warning", "crawl_throttled",
+               f"{throttled} URL(s) were not audited: the site rate-limited the crawler or showed a bot check. "
+               "Allow GraphixSEOBot or re-crawl later.")
 
-    scored = [p for p in pages if not p.get("redirect")]
+    crawled = [p for p in pages if not p.get("redirect")]
+    scored = [p for p in crawled if (p.get("scores") or {}).get("seo") is not None]
     n = len(scored) or 1
     totals = {"critical": 0, "warning": 0, "notice": 0}
     for p in pages:
@@ -337,8 +410,9 @@ def analyze_site(pages: list[dict], robots_txt: str | None, sitemap_found: bool,
     ai = round(sum(p["scores"]["ai"] for p in scored) / n) if scored else 0
 
     return {
-        "pages_crawled": len(scored),
-        "redirects": len(pages) - len(scored),
+        "pages_crawled": len(crawled),
+        "redirects": len(pages) - len(crawled),
+        "throttled": throttled,
         "scores": {"seo": max(0, seo - site_pen("seo")), "ai": max(0, ai - site_pen("ai"))},
         "issue_totals": totals,
         "blocked_ai_bots": blocked_bots,

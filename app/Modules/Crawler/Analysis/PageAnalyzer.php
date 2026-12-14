@@ -22,6 +22,26 @@ final class PageAnalyzer
 
     private const QUESTION_RE = '/^(what|why|how|when|where|who|which|can|does|do|is|are|should|will)\b|\?$/iu';
 
+    /**
+     * Pages that are normally kept out of Google on purpose: archives, pagination, search,
+     * cart/account/checkout and thank-you pages. noindex on these is expected, not a problem.
+     */
+    public const UTILITY_PATH_RE = '#/(tag|tags|category|categories|author|page/\d+|search|cart|basket|checkout|account|my-account|login|register|wp-login\.php|wp-admin|feed|thank-you|thanks|order-received)(/|$)#i';
+
+    /** Issues that still apply to a noindex page: they are about the server, not the content. */
+    private const NOINDEX_KEEPS = ['noindex', 'slow_response', 'slowish_response', 'large_html'];
+
+    /**
+     * Site chrome and interface text, not page content: landmarks, buttons, forms, dialogs and
+     * screen-reader-only labels (Shopify's "Skip to product information", "Open media 1 in modal").
+     */
+    private const CHROME_XPATH = './/header | .//nav | .//footer | .//aside | .//button | .//form | .//dialog'
+        .' | .//*[@role="navigation" or @role="banner" or @role="contentinfo" or @role="search" or @role="dialog"]'
+        .' | .//*[@aria-hidden="true" or @hidden]'
+        .' | .//*[contains(concat(" ", normalize-space(@class), " "), " visually-hidden ")'
+        .' or contains(concat(" ", normalize-space(@class), " "), " sr-only ")'
+        .' or contains(concat(" ", normalize-space(@class), " "), " screen-reader-text ")]';
+
     private array $issues = [];
 
     public function analyze(string $url, int $status, array $headers, string $html, int $loadMs = 0): array
@@ -75,7 +95,8 @@ final class PageAnalyzer
         $robotsMeta = strtolower((string) $this->metaContent($xp, 'robots'));
         $noindex = str_contains($robotsMeta, 'noindex') || str_contains($xRobots, 'noindex');
         if ($noindex) {
-            $this->issue('seo', 'critical', 'noindex', 'Page is set to noindex — Google will not show it.');
+            [$severity, $message] = self::noindexSeverity($url);
+            $this->issue('seo', $severity, 'noindex', $message);
         }
 
         $canonical = '';
@@ -125,6 +146,7 @@ final class PageAnalyzer
             }
         }
         $text = $this->text($body);
+        $mainText = $this->mainText($xp, $body);
         $wordCount = count(self::words($text));
         if ($wordCount < 300) {
             $this->issue('seo', 'warning', 'thin_content', "Only {$wordCount} words of content (thin page).");
@@ -269,9 +291,14 @@ final class PageAnalyzer
         sort($internalUrls);
         sort($externalUrls);
 
-        // An error page has no content worth auditing: report the HTTP error only.
-        if ($status >= 400) {
+        // An error page has no content worth auditing: report the HTTP error only, and give it no
+        // content score (it is not a page that scored well; it is a page that is not there).
+        $isError = $status >= 400;
+        if ($isError) {
             $this->issues = array_values(array_filter($this->issues, fn ($i) => $i['code'] === 'http_error'));
+        } elseif ($noindex) {
+            // Google will not show this page, so on-page advice (titles, descriptions, length…) is noise.
+            $this->issues = array_values(array_filter($this->issues, fn ($i) => in_array($i['code'], self::NOINDEX_KEEPS, true)));
         }
 
         return [
@@ -293,7 +320,9 @@ final class PageAnalyzer
             'internal_links' => $internalUrls,
             'external_links' => $externalUrls,
             'links' => $links,
-            'body_text' => mb_substr($text, 0, 100_000),
+            // Main content only (no header/nav/footer), so keyword checks such as "first paragraph"
+            // and density look at the article, not the menu.
+            'body_text' => mb_substr($mainText, 0, 100_000),
             'schema_types' => array_values($types),
             'hreflang' => $hreflang,
             'open_graph' => $og,
@@ -307,9 +336,58 @@ final class PageAnalyzer
                 'stats_mentions' => $stats,
                 'avg_sentence_words' => $avgSentence,
             ],
-            'scores' => ['seo' => $this->score('seo'), 'ai' => $this->score('ai')],
+            'scores' => $isError ? ['seo' => null, 'ai' => null] : ['seo' => $this->score('seo'), 'ai' => $this->score('ai')],
             'issues' => $this->issues,
         ];
+    }
+
+    /**
+     * Severity for a noindex page: critical on the home page, a notice on archive/utility pages
+     * where noindex is normal, a warning elsewhere (worth a check, may be deliberate).
+     *
+     * @return array{0:string, 1:string}
+     */
+    public static function noindexSeverity(string $url): array
+    {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        if ($path === '' || $path === '/') {
+            return ['critical', 'The home page is set to noindex — Google will not show it.'];
+        }
+        if (preg_match(self::UTILITY_PATH_RE, $path)) {
+            return ['notice', 'Set to noindex (usual for archive, search and account pages). Check it is intended.'];
+        }
+
+        return ['warning', 'Page is set to noindex — Google will not show it.'];
+    }
+
+    /**
+     * Text of the page's main content: <main>, else a single <article>, else <body> without
+     * header, nav, footer and aside. Falls back to the whole body when that leaves nothing.
+     */
+    private function mainText(DOMXPath $xp, DOMNode $body): string
+    {
+        $main = $xp->query('//main | //*[@role="main"]')->item(0);
+        if (! $main) {
+            $articles = $xp->query('//article');
+            $main = $articles->length === 1 ? $articles->item(0) : null;
+        }
+        $source = $main ?? ($body instanceof \DOMDocument ? $body->documentElement : $body);
+        $doc = $body instanceof \DOMDocument ? $body : $body->ownerDocument;
+        if ($source && $doc) {
+            $root = $source->cloneNode(true);
+            $holder = $doc->createElement('div');
+            $holder->appendChild($root);
+            $cx = new DOMXPath($doc);
+            foreach (iterator_to_array($cx->query(self::CHROME_XPATH, $holder)) as $node) {
+                $node->parentNode?->removeChild($node);
+            }
+            $text = $this->text($holder);
+            if (count(self::words($text)) >= 20) {
+                return $text;
+            }
+        }
+
+        return $this->text($body);
     }
 
     /** @return list<string> */

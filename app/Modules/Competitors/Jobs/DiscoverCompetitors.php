@@ -54,6 +54,25 @@ class DiscoverCompetitors implements ShouldQueue
 
         $competitors = $project->competitors()->where('included', true)->orderByDesc('shared_keywords')->get();
 
+        // Nothing to compare against: do not ask the AI to write about an empty table.
+        // Leave the step ready, with a note saying what is needed, instead of "in review".
+        $withData = $competitors->filter(fn ($c) => $c->shared_keywords !== null || $c->organic_keywords !== null
+            || $c->estimated_traffic !== null || $c->domain_authority !== null);
+        if ($competitors->isEmpty() || $withData->isEmpty()) {
+            $step->update([
+                'status' => ProjectStep::READY,
+                'data' => array_merge($step->data ?? [], [
+                    'insights' => null,
+                    'needs' => $competitors->isEmpty()
+                        ? 'Add 3–5 competitor domains, then generate this step again.'
+                        : 'No metrics came back for the competitors (check the DataForSEO credentials), then generate again.',
+                    'generated_at' => now()->toIso8601String(),
+                ]),
+            ]);
+
+            return;
+        }
+
         $insights = null;
         try {
             $table = $competitors->map(fn ($c) => sprintf(

@@ -39,6 +39,10 @@ class FinishCrawl implements ShouldBeUnique, ShouldQueue
 
         // Status of every crawled URL is known; check linked URLs that were not crawled (capped).
         $known = $crawl->pages()->pluck('status_code', 'url')->all();
+        // URLs the site kept rate-limiting during the crawl: known to be unverifiable, do not re-check.
+        foreach ($crawl->frontier()->where('status', 'throttled')->pluck('url') as $url) {
+            $known[$url] ??= 429;
+        }
         $unchecked = Link::where('crawl_id', $crawl->id)
             ->select('to_url')->distinct()->pluck('to_url')
             ->reject(fn ($u) => isset($known[$u]))
@@ -53,7 +57,7 @@ class FinishCrawl implements ShouldBeUnique, ShouldQueue
             ->orderBy('links.id')
             ->each(function ($row) use (&$broken, $statuses) {
                 $s = $statuses[$row->to_url] ?? null;
-                if ($s !== null && ($s === 0 || $s >= 400)) {
+                if ($s !== null && Fetcher::isBroken((int) $s)) {
                     $broken[] = ['from' => $row->from_url, 'to' => $row->to_url, 'status' => (int) $s];
                 }
             });
@@ -63,12 +67,15 @@ class FinishCrawl implements ShouldBeUnique, ShouldQueue
             'title' => $p->title,
             'description' => $p->meta_description,
             'indexable' => $p->indexable,
+            'canonical' => $p->canonical,
+            'status' => $p->status_code,
             'redirect' => $p->status_code >= 300 && $p->status_code < 400,
             'scores' => ['seo' => $p->seo_score, 'ai' => $p->ai_score],
             'issues' => $p->issues->map->only(['area', 'severity', 'code'])->all(),
         ])->all();
 
-        $result = $site->analyze($pages, $state['robots_txt'] ?? null, (bool) ($state['sitemap_found'] ?? false), (bool) ($state['llms_found'] ?? false), $broken);
+        $result = $site->analyze($pages, $state['robots_txt'] ?? null, (bool) ($state['sitemap_found'] ?? false), (bool) ($state['llms_found'] ?? false), $broken,
+            (int) ($state['throttled_urls'] ?? 0));
         $result['link_status'] = array_filter($statuses, fn ($s) => $s === 0 || $s >= 300);
 
         $ingest->finish($crawl, $result);

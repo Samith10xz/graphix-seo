@@ -73,7 +73,11 @@ class KeywordController extends Controller
         foreach (preg_split('/\R/', $request->input('keywords')) as $line) {
             $entries[] = array_pad(preg_split('/\s*[,\t|]\s*/', trim($line), 2), 2, null);
         }
-        $added = $this->keywords->add($project, $entries);
+        try {
+            $added = $this->keywords->add($project, $entries);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['keywords' => $e->getMessage()]);
+        }
 
         return redirect()->route('keywords.index', $project)
             ->with('status', $added ? "Added {$added} keyword(s). Placement checks update within a minute or two." : 'No new keywords added.');
@@ -85,7 +89,11 @@ class KeywordController extends Controller
         abort_unless($keyword->project_id === $project->id, 404);
         $input = $request->validate(['target_url' => ['nullable', 'string', 'max:2048']]);
 
-        $this->keywords->setTarget($project, $keyword, $input['target_url'] ?? null);
+        try {
+            $this->keywords->setTarget($project, $keyword, $input['target_url'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['target_url' => $e->getMessage()]);
+        }
 
         return back()->with('status', "Target page updated for “{$keyword->keyword}”.");
     }

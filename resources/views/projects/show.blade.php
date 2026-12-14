@@ -95,6 +95,9 @@
                 <div class="sn">STEP {{ $i + 1 }}</div>
                 <div style="font-weight:600;margin-top:4px">{{ $step->name }}</div>
                 <div style="font-size:12px;margin-top:6px;{{ $cls === 'cur' ? 'color:#3730A3;font-weight:600' : '' }}">{{ $label }}</div>
+                @if (! empty($step->data['needs']) && $step->status === 'ready')
+                    <div class="muted xs" style="margin-top:4px">{{ $step->data['needs'] }}</div>
+                @endif
             </div>
         @endforeach
     </div>

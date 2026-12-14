@@ -20,6 +20,11 @@ return [
         'why' => 'Visitors hit a dead end, and Google wastes crawl time on pages that are gone. Links to missing pages pass no authority.',
         'steps' => ['Open each broken URL below and decide: does a replacement page exist?', 'If yes, add a 301 redirect from the old URL to the new one.', 'Update the links on the pages that point to it.', 'Re-crawl to confirm the issue is gone.'],
     ],
+    'crawl_throttled' => [
+        'title' => 'Crawler was rate-limited',
+        'why' => 'The site answered "too many requests" or showed a bot check, so some pages could not be audited. Their scores and links are missing from this report, not bad.',
+        'steps' => ['Allow GraphixSEOBot in your firewall or bot protection (Shopify, Cloudflare).', 'Or lower the crawl speed: set CRAWL_CONCURRENCY=2 and CRAWL_DELAY_MS=1000.', 'Re-crawl and check this warning is gone.'],
+    ],
     'noindex' => [
         'title' => 'Page set to noindex',
         'why' => 'Google will not show this page in search results. That is right for thank-you or login pages, but costly for service or product pages.',

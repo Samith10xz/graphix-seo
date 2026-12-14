@@ -16,12 +16,13 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from .audit import analyze_page, analyze_site
+from .audit import analyze_page, analyze_site, is_broken, is_throttled
 from .config import settings
 
 SKIP_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".pdf", ".zip", ".mp4", ".mp3",
             ".css", ".js", ".ico", ".xml", ".doc", ".docx", ".xls", ".xlsx")
 BATCH_SIZE = 50
+DELAY_S = 0.3  # pause between parallel batches (CRAWL_DELAY_MS in the PHP engine)
 
 
 class Callback:
@@ -49,10 +50,25 @@ class Callback:
             await self.client.aclose()
 
 
+RETRIES = 2  # extra tries for a 429/503 answer, after a pause
+
+
+def _retry_after(r: httpx.Response, attempt: int) -> float:
+    value = r.headers.get("retry-after", "")
+    seconds = int(value) if value.isdigit() else (2 if attempt == 1 else 5)
+    return min(15, max(1, seconds))
+
+
 async def _fetch(client: httpx.AsyncClient, url: str):
     t0 = time.perf_counter()
     try:
         r = await client.get(url, follow_redirects=True)
+        for attempt in range(1, RETRIES + 1):
+            if r.status_code not in (429, 503):
+                break
+            await asyncio.sleep(_retry_after(r, attempt))
+            t0 = time.perf_counter()
+            r = await client.get(url, follow_redirects=True)
         return r, int((time.perf_counter() - t0) * 1000), None
     except httpx.HTTPError as e:
         return None, int((time.perf_counter() - t0) * 1000), str(e)
@@ -117,15 +133,21 @@ async def crawl_site(start_url: str, max_pages: int = 100, callback_base: str | 
             pages: list[dict] = []
             pending: list[dict] = []
             link_status: dict[str, int] = {}
+            throttled = 0
             sem = asyncio.Semaphore(settings.concurrency)
 
             async def worker(url):
+                nonlocal throttled
                 async with sem:
                     if not rp.can_fetch(settings.user_agent, url):
                         return None
                     r, ms, err = await _fetch(client, url)
                     link_status[url] = r.status_code if r is not None else 0
                     if err or r is None:
+                        return None
+                    if is_throttled(r.status_code, r.text):
+                        # A rate limit or bot check is not the page: do not audit it.
+                        throttled += 1
                         return None
                     depth = depth_of.get(url)
                     final = str(r.url).rstrip("/")
@@ -142,6 +164,8 @@ async def crawl_site(start_url: str, max_pages: int = 100, callback_base: str | 
                     return page
 
             while queue and len(pages) < max_pages:
+                if pages:
+                    await asyncio.sleep(DELAY_S)  # politeness between batches
                 batch, queue = queue[: settings.concurrency], queue[settings.concurrency:]
                 for page in await asyncio.gather(*(worker(u) for u in batch)):
                     if not page:
@@ -174,8 +198,10 @@ async def crawl_site(start_url: str, max_pages: int = 100, callback_base: str | 
                 async with sem:
                     try:
                         r = await client.head(u, follow_redirects=True)
-                        if r.status_code in (403, 405):  # some servers reject HEAD
-                            r = await client.get(u, follow_redirects=True)
+                        if r.status_code in (403, 405, 429, 503):  # HEAD refused or rate-limited
+                            r, _, err = await _fetch(client, u)
+                            if r is None:
+                                raise httpx.HTTPError(err or "unreachable")
                         link_status[u] = r.status_code
                     except httpx.HTTPError:
                         link_status[u] = 0
@@ -184,10 +210,10 @@ async def crawl_site(start_url: str, max_pages: int = 100, callback_base: str | 
             broken = [
                 {"from": p["url"], "to": l, "status": link_status[l]}
                 for p in pages for l in p["internal_links"] + p["external_links"]
-                if l in link_status and (link_status[l] == 0 or link_status[l] >= 400)
+                if l in link_status and is_broken(link_status[l])
             ]
 
-        site = analyze_site(pages, robots_txt, sitemap_found, llms_found, broken)
+        site = analyze_site(pages, robots_txt, sitemap_found, llms_found, broken, throttled)
         site["link_status"] = {u: s for u, s in link_status.items() if s == 0 or s >= 300}
         await cb.send("finish", {"site": site})
         return {"site": site, "pages": pages}

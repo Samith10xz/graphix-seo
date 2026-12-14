@@ -104,10 +104,16 @@ class KeywordUsageAnalyzer
         return false;
     }
 
-    /** URL slugs use hyphens: "/send-parcel-to-uk/" matches "send parcel to uk". */
+    /**
+     * URL slugs use hyphens: "/send-parcel-to-uk/" matches "send parcel to uk".
+     * The home page has no slug to put a keyword in, so it passes this check.
+     */
     private static function urlContains(string $url, string $kw): bool
     {
         $path = (string) parse_url($url, PHP_URL_PATH);
+        if (trim($path, '/') === '') {
+            return true;
+        }
 
         return self::contains(str_replace(['-', '_', '/'], ' ', $path), $kw);
     }

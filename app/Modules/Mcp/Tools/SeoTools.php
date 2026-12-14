@@ -8,6 +8,7 @@ use App\Modules\Crawler\Models\Issue;
 use App\Modules\Crawler\Models\Link;
 use App\Modules\Crawler\Models\Page;
 use App\Modules\Crawler\Services\CrawlStats;
+use App\Modules\Crawler\Services\Fetcher;
 use App\Modules\Keywords\Models\KeywordPageUsage;
 use App\Modules\Keywords\Services\KeywordInsights;
 use App\Modules\Keywords\Services\KeywordService;
@@ -76,7 +77,7 @@ class SeoTools
                     'search' => ['type' => 'string', 'description' => 'Text in the URL or title'],
                     'sort' => ['type' => 'string', 'enum' => self::PAGE_SORTS],
                     'direction' => ['type' => 'string', 'enum' => ['asc', 'desc']],
-                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Default 50'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 50; page through with offset'],
                     'offset' => ['type' => 'integer', 'minimum' => 0],
                     'crawl_id' => $crawl,
                 ], ['project'], $read),
@@ -225,7 +226,7 @@ class SeoTools
             'issue_counts' => $this->stats->severityCounts($crawl),
             'issue_types' => count($groups),
             'top_issues' => array_map(fn ($g) => $this->issueRow($g), array_slice($groups, 0, 10)),
-            'site_checks' => $crawl->summary,
+            'site_checks' => $this->siteChecks($crawl),
             'changes_since_previous_crawl' => $this->stats->changes($crawl),
         ];
     }
@@ -292,7 +293,7 @@ class SeoTools
         $filter = $this->oneOf($args, 'filter', self::PAGE_FILTERS) ?? 'all';
         $sort = $this->oneOf($args, 'sort', self::PAGE_SORTS) ?? 'depth';
         $dir = ($args['direction'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
-        $limit = $this->intArg($args, 'limit', 50, 1, 200);
+        $limit = $this->intArg($args, 'limit', 50, 1, 100);
         $offset = $this->intArg($args, 'offset', 0, 0, PHP_INT_MAX);
 
         $query = $this->applyFilter($crawl->pages(), $filter);
@@ -373,7 +374,9 @@ class SeoTools
                 ])->all(),
             'linked_from' => $sources->all(),
             'inlink_anchors' => $inlinks->pluck('anchor')->filter()->countBy()->sortDesc()->take(10)->all(),
-            'broken_outlinks' => Link::where('crawl_id', $crawl->id)->where('from_hash', $page->url_hash)->where('status_code', '>=', 400)
+            'broken_outlinks' => Link::where('crawl_id', $crawl->id)->where('from_hash', $page->url_hash)
+                ->where(fn ($q) => $q->where('status_code', 0)->orWhere(fn ($q) => $q->where('status_code', '>=', 400)
+                    ->whereNotIn('status_code', Fetcher::UNVERIFIED_STATUSES)))
                 ->limit(100)->get(['to_url', 'status_code', 'anchor'])->toArray(),
         ];
     }
@@ -486,8 +489,16 @@ class SeoTools
                 $entries[] = [(string) $item['keyword'], isset($item['target_url']) ? (string) $item['target_url'] : null];
             }
         }
+        $entries = array_values(array_filter($entries, fn ($e) => KeywordService::cleanPhrase($e[0]) !== ''));
+        if ($entries === []) {
+            throw new ToolError('Every keyword was empty. Give at least one phrase.');
+        }
         $before = $project->keywords()->count();
-        $added = $this->keywords->add($project, $entries);
+        try {
+            $added = $this->keywords->add($project, $entries);
+        } catch (InvalidArgumentException $e) {
+            throw new ToolError($e->getMessage().' Nothing was saved.');
+        }
 
         return [
             'added' => $added,
@@ -508,7 +519,11 @@ class SeoTools
             throw new ToolError('That keyword is not tracked in this project. Use add_keywords first.');
         }
         $target = isset($args['target_url']) ? (string) $args['target_url'] : null;
-        $this->keywords->setTarget($project, $keyword, $target);
+        try {
+            $this->keywords->setTarget($project, $keyword, $target);
+        } catch (InvalidArgumentException $e) {
+            throw new ToolError($e->getMessage());
+        }
 
         return ['keyword' => $keyword->keyword, 'target_url' => $keyword->fresh()->target_url];
     }
@@ -616,7 +631,10 @@ class SeoTools
                 throw new ToolError('Give url or page_id.');
             }
             if (! preg_match('#^https?://#i', $url)) {
-                $url = KeywordService::absoluteUrl($project, $url);
+                // "elkabrands.com/page" (no scheme) or "/page"
+                $url = preg_match('#^(www\.)?'.preg_quote((string) $project->domain, '#').'(/|$)#i', $url)
+                    ? 'https://'.$url
+                    : rtrim($project->url, '/').'/'.ltrim($url, '/');
             }
             $page = $crawl->pages()->where('url_hash', Page::hashUrl($url))->first();
             if (! $page) { // http/https or www differences
@@ -668,6 +686,32 @@ class SeoTools
             'finished_at' => $crawl->finished_at?->toIso8601String(),
             'error' => $crawl->status === 'failed' ? $crawl->error : null,
         ];
+    }
+
+    /**
+     * The stored site summary, made small enough for a chat context: the full broken-link list
+     * can run to thousands of rows, so the report gives totals and the top targets; get_issue
+     * with code broken_links has the rest.
+     */
+    private function siteChecks(Crawl $crawl): array
+    {
+        $summary = (array) ($crawl->summary ?? []);
+        $broken = $this->stats->brokenTargets($crawl, 10);
+        $summary['broken_links'] = [
+            'links' => count(array_filter((array) ($summary['broken_links'] ?? []), fn ($b) => Fetcher::isBroken((int) ($b['status'] ?? 0)))),
+            'top_targets' => $broken,
+            'more' => 'Use get_issue with code broken_links for every broken target.',
+        ];
+        foreach (['duplicate_titles', 'duplicate_descriptions'] as $key) {
+            $groups = (array) ($summary[$key] ?? []);
+            $summary[$key] = [
+                'groups' => count($groups),
+                'examples' => array_map(fn ($g) => ['value' => $g['value'] ?? null, 'pages' => count($g['urls'] ?? []),
+                    'urls' => array_slice($g['urls'] ?? [], 0, 3)], array_slice($groups, 0, 5)),
+            ];
+        }
+
+        return $summary;
     }
 
     private function issueRow(array $group): array
