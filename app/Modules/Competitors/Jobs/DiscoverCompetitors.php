@@ -56,9 +56,7 @@ class DiscoverCompetitors implements ShouldQueue
                 }
             } catch (Throwable $e) {
                 Log::warning('Competitor discovery skipped', ['project' => $project->id, 'error' => $e->getMessage()]);
-                $notice = str_contains($e->getMessage(), 'login is not set')
-                    ? 'Automatic discovery is off: no DataForSEO login is set. Add competitors by hand below; the home-page comparison still works.'
-                    : 'Automatic discovery failed this time ('.mb_substr($e->getMessage(), 0, 160).'). Add competitors by hand or try Refresh later.';
+                $notice = self::noticeFor($e);
             }
         }
 
@@ -104,6 +102,21 @@ class DiscoverCompetitors implements ShouldQueue
                 'generated_at' => now()->toIso8601String(),
             ]),
         ]);
+    }
+
+    /** Plain-English reason automatic discovery did not run. */
+    public static function noticeFor(Throwable $e): string
+    {
+        $msg = $e->getMessage();
+        $status = $e instanceof \Illuminate\Http\Client\RequestException ? $e->response->status() : 0;
+
+        return match (true) {
+            str_contains($msg, 'login is not set') => 'Automatic discovery is off: no DataForSEO login is set. Add competitors by hand below; the home-page comparison still works.',
+            $status === 402 => 'Automatic discovery is paused: the DataForSEO account has no credit left. Top it up at dataforseo.com, then press Refresh data. Meanwhile, add competitors by hand.',
+            in_array($status, [401, 403], true) => 'Automatic discovery failed: DataForSEO did not accept the login. Check DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD on the server.',
+            str_contains($msg, 'not mapped to a DataForSEO location') => 'Automatic discovery does not cover this project\'s country yet. Add competitors by hand below.',
+            default => 'Automatic discovery failed this time. Add competitors by hand below, or press Refresh data later.',
+        };
     }
 
     /** One line of facts for the AI prompt. */

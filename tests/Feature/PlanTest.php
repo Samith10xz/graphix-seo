@@ -96,6 +96,17 @@ class PlanTest extends TestCase
             ->assertSee('rival.lk')->assertSee('Automatic discovery is off')->assertSee('Approve step');
     }
 
+    public function test_discovery_notices_are_plain_english(): void
+    {
+        Http::fake(['*' => Http::response('{"status_code":40200}', 402)]);
+        try {
+            Http::get('https://api.dataforseo.com/v3/x')->throw();
+        } catch (\Illuminate\Http\Client\RequestException $e) {
+            $this->assertStringContainsString('no credit left', DiscoverCompetitors::noticeFor($e));
+        }
+        $this->assertStringNotContainsString('{', DiscoverCompetitors::noticeFor(new RuntimeException('{"raw":"json"}')));
+    }
+
     public function test_add_toggle_remove_competitors(): void
     {
         $project = $this->project();
