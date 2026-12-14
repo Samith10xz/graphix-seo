@@ -63,6 +63,7 @@ class GeminiCompetitorFinder
             'answer_read' => $response->json() !== null,
             'finish_reason' => $response->meta['finish_reason'] ?? null,
             'thinking_tokens' => $response->meta['thinking_tokens'] ?? null,
+            'also_tried' => $response->meta['also_tried'] ?? [],
             'answer_start' => mb_substr($response->text, 0, 200),
         ];
         if ($evidence === []) {
