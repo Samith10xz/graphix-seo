@@ -53,3 +53,10 @@ if (config('queue.default') === 'database') {
 }
 
 Schedule::command('queue:prune-failed --hours=168')->daily();
+
+// Search Console: refresh every connected project once a day (Google updates its data daily).
+Schedule::call(function () {
+    Project::query()->get()
+        ->filter(fn (Project $p) => filled($p->setting('gsc.property')))
+        ->each(fn (Project $p) => \App\Modules\SearchConsole\Jobs\SyncSearchConsole::dispatch($p->id));
+})->dailyAt('04:15')->name('gsc:sync-all');

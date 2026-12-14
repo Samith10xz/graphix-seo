@@ -8,6 +8,8 @@ use App\Modules\Keywords\Http\KeywordController;
 use App\Modules\Mcp\Http\OAuthController;
 use App\Modules\Plan\Http\StepController;
 use App\Modules\Projects\Http\ProjectController;
+use App\Modules\SearchConsole\Http\GoogleAuthController;
+use App\Modules\SearchConsole\Http\SearchConsoleController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/projects')->name('home');
@@ -48,6 +50,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/competitors', [CompetitorController::class, 'store'])->name('competitors.store');
     Route::patch('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'update'])->name('competitors.update');
     Route::delete('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'destroy'])->name('competitors.destroy');
+
+    // Google Search Console
+    Route::get('/projects/{project}/search-console', [SearchConsoleController::class, 'index'])->name('gsc.index');
+    Route::post('/projects/{project}/search-console/property', [SearchConsoleController::class, 'property'])->name('gsc.property');
+    Route::post('/projects/{project}/search-console/sync', [SearchConsoleController::class, 'sync'])->middleware('throttle:6,1')->name('gsc.sync');
+    Route::post('/projects/{project}/search-console/keywords', [SearchConsoleController::class, 'addKeywords'])->name('gsc.keywords');
+    Route::post('/projects/{project}/google/connect', [GoogleAuthController::class, 'connect'])->name('google.connect');
+    Route::post('/projects/{project}/google/disconnect', [GoogleAuthController::class, 'disconnect'])->name('google.disconnect');
+    Route::get('/google/callback', [GoogleAuthController::class, 'callback'])->name('google.callback');
 
     // Plan steps (JSON, used by the MCP connector and scripts)
     Route::patch('/steps/{step}', [StepController::class, 'update']);

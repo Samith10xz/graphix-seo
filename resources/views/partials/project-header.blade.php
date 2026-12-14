@@ -7,6 +7,7 @@
         'crawler.explorer' => 'Crawl Explorer',
         'crawler.issues' => 'Issues',
         'keywords.index' => 'Keywords',
+        'gsc.index' => 'Search Console',
     ];
     $running = $project->crawls()->whereIn('status', ['queued', 'running'])->exists();
 @endphp
