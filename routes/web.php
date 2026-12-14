@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Modules\Competitors\Http\CompetitorController;
 use App\Modules\Crawler\Http\ExplorerController;
+use App\Modules\Plan\Http\PlanController;
 use App\Modules\Keywords\Http\KeywordController;
 use App\Modules\Mcp\Http\OAuthController;
 use App\Modules\Plan\Http\StepController;
@@ -35,7 +37,19 @@ Route::middleware('auth')->group(function () {
     Route::patch('/projects/{project}/keywords/{keyword}', [KeywordController::class, 'update'])->name('keywords.update');
     Route::delete('/projects/{project}/keywords/{keyword}', [KeywordController::class, 'destroy'])->name('keywords.destroy');
 
-    // Plan steps (JSON; the step screens arrive with the Competitor Analysis tab)
+    // SEO Plan tab: one screen per step
+    Route::get('/projects/{project}/plan', [PlanController::class, 'index'])->name('plan.index');
+    Route::get('/projects/{project}/plan/{key}', [PlanController::class, 'show'])->name('plan.show');
+    Route::post('/projects/{project}/plan/{key}/approve', [PlanController::class, 'approve'])->name('plan.approve');
+    Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');
+    Route::post('/projects/{project}/plan/{key}/notes', [PlanController::class, 'notes'])->name('plan.notes');
+    Route::post('/projects/{project}/plan/{key}/refresh', [PlanController::class, 'refresh'])->middleware('throttle:6,1')->name('plan.refresh');
+
+    Route::post('/projects/{project}/competitors', [CompetitorController::class, 'store'])->name('competitors.store');
+    Route::patch('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'update'])->name('competitors.update');
+    Route::delete('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'destroy'])->name('competitors.destroy');
+
+    // Plan steps (JSON, used by the MCP connector and scripts)
     Route::patch('/steps/{step}', [StepController::class, 'update']);
     Route::post('/steps/{step}/approve', [StepController::class, 'approve']);
 

@@ -5,6 +5,7 @@ namespace App\Modules\Competitors\Jobs;
 use App\Contracts\KeywordDataProvider;
 use App\Modules\AI\AiManager;
 use App\Modules\Competitors\Models\Competitor;
+use App\Modules\Competitors\Services\SnapshotService;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Bus\Queueable;
@@ -17,7 +18,8 @@ use Throwable;
 /**
  * Step 1 automation:
  *  1. ask the data provider which domains share the most keywords with the project
- *  2. store them next to any competitors the customer typed in
+ *     (skipped with a notice when no provider is set up: competitors can be added by hand)
+ *  2. fetch every included site's home page for a free side-by-side comparison
  *  3. ask the AI for plain-English gaps, based only on those numbers
  *  4. put the step into review
  */
@@ -28,60 +30,106 @@ class DiscoverCompetitors implements ShouldQueue
     public int $tries = 2;
     public int $timeout = 300;
 
-    public function __construct(public int $projectId, public int $stepId) {}
+    public function __construct(public int $projectId, public int $stepId, public bool $discover = true) {}
 
-    public function handle(KeywordDataProvider $data, AiManager $ai): void
+    public function handle(KeywordDataProvider $data, AiManager $ai, SnapshotService $snapshots): void
     {
         $project = Project::findOrFail($this->projectId);
         $step = ProjectStep::findOrFail($this->stepId);
+        $notice = null;
 
-        if ($project->setting('suggest_competitors', true)) {
-            foreach ($data->competitors($project->domain, $project->country, $project->language, 8) as $row) {
-                if ($row['domain'] === $project->domain) {
-                    continue;
+        if ($this->discover && $project->setting('suggest_competitors', true)) {
+            try {
+                foreach ($data->competitors($project->domain, $project->country, $project->language, 8) as $row) {
+                    if ($row['domain'] === $project->domain) {
+                        continue;
+                    }
+                    Competitor::updateOrCreate(
+                        ['project_id' => $project->id, 'domain' => $row['domain']],
+                        [
+                            'shared_keywords' => $row['shared_keywords'],
+                            'organic_keywords' => $row['organic_keywords'],
+                            'estimated_traffic' => $row['estimated_traffic'],
+                            'metrics_at' => now(),
+                        ],
+                    );
                 }
-                Competitor::updateOrCreate(
-                    ['project_id' => $project->id, 'domain' => $row['domain']],
-                    [
-                        'shared_keywords' => $row['shared_keywords'],
-                        'organic_keywords' => $row['organic_keywords'],
-                        'estimated_traffic' => $row['estimated_traffic'],
-                        'metrics_at' => now(),
-                    ],
-                );
+            } catch (Throwable $e) {
+                Log::warning('Competitor discovery skipped', ['project' => $project->id, 'error' => $e->getMessage()]);
+                $notice = str_contains($e->getMessage(), 'login is not set')
+                    ? 'Automatic discovery is off: no DataForSEO login is set. Add competitors by hand below; the home-page comparison still works.'
+                    : 'Automatic discovery failed this time ('.mb_substr($e->getMessage(), 0, 160).'). Add competitors by hand or try Refresh later.';
             }
         }
 
         $competitors = $project->competitors()->where('included', true)->orderByDesc('shared_keywords')->get();
 
-        $insights = null;
+        // Free comparison: home page of the project and of each included competitor.
+        $own = null;
         try {
-            $table = $competitors->map(fn ($c) => sprintf(
-                '%s | shared keywords %s | organic keywords %s | est. traffic %s | DA %s',
-                $c->domain, $c->shared_keywords ?? '?', $c->organic_keywords ?? '?', $c->estimated_traffic ?? '?', $c->domain_authority ?? '?',
-            ))->implode("\n");
-
-            $insights = $ai->run('analysis', 'competitor_insights', $project,
-                system: 'You are a senior SEO strategist. Use ONLY the numbers given. Never invent metrics. '
-                    .'Write short, plain English for a business owner. Return 3 to 5 bullet points: where the site is behind and what to do first.',
-                prompt: "Website: {$project->domain} ({$project->niche}, country {$project->country}).\nCompetitors:\n{$table}",
-            )->text;
+            $snaps = $snapshots->forDomains(array_merge([$project->domain], $competitors->pluck('domain')->all()));
+            $own = $snaps[$project->domain] ?? null;
+            foreach ($competitors as $c) {
+                if (isset($snaps[$c->domain])) {
+                    $c->update(['metrics' => array_merge($c->metrics ?? [], ['snapshot' => $snaps[$c->domain]])]);
+                }
+            }
         } catch (Throwable $e) {
-            Log::warning('Competitor insights failed', ['project' => $project->id, 'error' => $e->getMessage()]);
+            Log::warning('Competitor snapshots failed', ['project' => $project->id, 'error' => $e->getMessage()]);
         }
 
+        $insights = null;
+        if ($competitors->isNotEmpty()) {
+            try {
+                $insights = $ai->run('analysis', 'competitor_insights', $project,
+                    system: 'You are a senior SEO strategist. Use ONLY the numbers given; "?" means unknown, never guess it. '
+                        .'Write short, plain English for a business owner. Return 3 to 5 bullet points starting with "- ": '
+                        .'where the site is behind its competitors and what to do first.',
+                    prompt: "Website: {$project->domain} (".($project->niche ?: 'niche not given').", country {$project->country}).\n"
+                        .'Its home page: '.self::line($project->domain, $own)."\n\nCompetitors:\n"
+                        .$competitors->map(fn ($c) => self::line($c->domain, $c->metrics['snapshot'] ?? null, $c))->implode("\n"),
+                )->text;
+            } catch (Throwable $e) {
+                Log::warning('Competitor insights failed', ['project' => $project->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        $step->refresh();
         $step->update([
-            'status' => ProjectStep::REVIEW,
+            'status' => $step->isApproved() ? ProjectStep::APPROVED : ProjectStep::REVIEW,
             'data' => array_merge($step->data ?? [], [
                 'insights' => $insights,
+                'own_snapshot' => $own,
+                'notice' => $notice,
                 'generated_at' => now()->toIso8601String(),
             ]),
         ]);
     }
 
+    /** One line of facts for the AI prompt. */
+    public static function line(string $domain, ?array $s, ?Competitor $c = null): string
+    {
+        $parts = [$domain];
+        if ($c) {
+            $parts[] = 'shared keywords '.($c->shared_keywords ?? '?');
+            $parts[] = 'organic keywords '.($c->organic_keywords ?? '?');
+            $parts[] = 'est. monthly traffic '.($c->estimated_traffic ?? '?');
+        }
+        if ($s && ($s['ok'] ?? false)) {
+            $parts[] = "home page: SEO score {$s['seo_score']}, AI score {$s['ai_score']}, {$s['word_count']} words, "
+                ."load {$s['load_ms']} ms, title {$s['title_length']} chars, meta description {$s['description_length']} chars, "
+                .'H1 '.($s['h1'] ? 'yes' : 'missing').', schema '.(implode('/', $s['schema_types']) ?: 'none')
+                .", {$s['question_headings']} question headings";
+        } else {
+            $parts[] = 'home page not reachable';
+        }
+
+        return implode(' | ', $parts);
+    }
+
     public function failed(Throwable $e): void
     {
-        ProjectStep::whereKey($this->stepId)->update(['status' => ProjectStep::REVIEW]);
+        ProjectStep::whereKey($this->stepId)->where('status', ProjectStep::GENERATING)->update(['status' => ProjectStep::REVIEW]);
         Log::error('DiscoverCompetitors failed', ['project' => $this->projectId, 'error' => $e->getMessage()]);
     }
 }

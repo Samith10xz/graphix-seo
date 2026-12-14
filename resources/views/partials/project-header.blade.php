@@ -3,6 +3,7 @@
     $languages = \App\Modules\Projects\Http\ProjectController::LANGUAGES;
     $tabs = [
         'projects.show' => 'Overview',
+        'plan.index' => 'SEO Plan',
         'crawler.explorer' => 'Crawl Explorer',
         'crawler.issues' => 'Issues',
         'keywords.index' => 'Keywords',
@@ -27,6 +28,7 @@
 </div>
 <div class="tabs" role="navigation" aria-label="Project views">
     @foreach ($tabs as $route => $label)
-        <a class="tab {{ request()->routeIs($route) ? 'on' : '' }}" href="{{ route($route, $project) }}" @if (request()->routeIs($route)) aria-current="page" @endif>{{ $label }}</a>
+        @php $on = request()->routeIs($route === 'plan.index' ? 'plan.*' : $route); @endphp
+        <a class="tab {{ $on ? 'on' : '' }}" href="{{ route($route, $project) }}" @if ($on) aria-current="page" @endif>{{ $label }}</a>
     @endforeach
 </div>

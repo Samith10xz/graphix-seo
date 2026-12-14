@@ -3,7 +3,7 @@
         'name' => 'graphix/seo-platform',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => '9e8b07c1c418e182b8026d91cfed7dbc192043b7',
+        'reference' => 'e8d2610d2ebbc9fbc6159381f23473da8dc856de',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -94,7 +94,7 @@
         'graphix/seo-platform' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => '9e8b07c1c418e182b8026d91cfed7dbc192043b7',
+            'reference' => 'e8d2610d2ebbc9fbc6159381f23473da8dc856de',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
