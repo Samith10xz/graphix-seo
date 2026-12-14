@@ -97,7 +97,7 @@ class CrawlStats
     public function issueGroups(Crawl $crawl, ?string $severity = null, ?string $area = null): array
     {
         $query = Issue::where('crawl_id', $crawl->id)->toBase()
-            ->selectRaw('code, severity, area, COUNT(DISTINCT page_id) AS pages, SUM(CASE WHEN page_id IS NULL THEN 1 ELSE 0 END) AS site, MIN(message) AS message')
+            ->selectRaw('code, severity, area, COUNT(DISTINCT page_id) AS pages, SUM(CASE WHEN page_id IS NULL THEN 1 ELSE 0 END) AS site, MIN(message) AS message, COUNT(DISTINCT message) AS variants')
             ->groupBy('code', 'severity', 'area');
         if ($severity) {
             $query->where('severity', $severity);
@@ -109,7 +109,9 @@ class CrawlStats
         return $query->get()
             ->map(fn ($r) => [
                 'code' => $r->code, 'severity' => $r->severity, 'area' => $r->area,
-                'pages' => (int) $r->pages, 'site' => (int) $r->site > 0, 'message' => (string) $r->message,
+                'pages' => (int) $r->pages, 'site' => (int) $r->site > 0,
+                // One page's wording ("Title is 18 characters") is misleading for a group of pages.
+                'message' => (int) $r->variants > 1 ? 'Varies by page, e.g. '.$r->message : (string) $r->message,
             ])
             ->sortBy([
                 fn ($a, $b) => (self::SEVERITY_ORDER[$a['severity']] ?? 9) <=> (self::SEVERITY_ORDER[$b['severity']] ?? 9),
@@ -129,7 +131,8 @@ class CrawlStats
     public function brokenTargets(Crawl $crawl, int $limit = 50): array
     {
         return Link::where('crawl_id', $crawl->id)->toBase()
-            ->where('status_code', '>=', 400)
+            ->where(fn ($q) => $q->where('status_code', 0)->orWhere(fn ($q) => $q->where('status_code', '>=', 400)
+                ->whereNotIn('status_code', Fetcher::UNVERIFIED_STATUSES)))
             ->selectRaw('to_url, status_code, COUNT(DISTINCT from_hash) AS sources')
             ->groupBy('to_url', 'status_code')
             ->orderByDesc('sources')

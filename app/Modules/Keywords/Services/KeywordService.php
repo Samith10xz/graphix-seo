@@ -7,6 +7,7 @@ use App\Modules\Keywords\Models\Keyword;
 use App\Modules\Keywords\Models\KeywordPageUsage;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /** Adding, retargeting and removing tracked keywords. Shared by the web screens and the MCP tools. */
 class KeywordService
@@ -21,6 +22,14 @@ class KeywordService
      */
     public function add(Project $project, iterable $entries): int
     {
+        // Check every target first, so a bad one saves nothing rather than half the list.
+        $entries = is_array($entries) ? $entries : iterator_to_array($entries, false);
+        foreach ($entries as [$phrase, $target]) {
+            if (filled($target) && self::cleanPhrase((string) $phrase) !== '') {
+                self::absoluteUrl($project, (string) $target);
+            }
+        }
+
         $existing = $project->keywords()->count();
         $added = 0;
         foreach ($entries as [$phrase, $target]) {
@@ -80,11 +89,20 @@ class KeywordService
         return Str::of($phrase)->squish()->lower()->limit(190, '')->value();
     }
 
-    /** Accepts "/rates/", "rates" or a full URL on the project's site. */
+    /**
+     * Accepts "/rates/", "rates" or a full URL on the project's site (www or not).
+     *
+     * @throws InvalidArgumentException for a URL on another site
+     */
     public static function absoluteUrl(Project $project, string $value): string
     {
         $value = trim($value);
         if (preg_match('#^https?://#i', $value)) {
+            $host = preg_replace('/^www\./', '', strtolower((string) parse_url($value, PHP_URL_HOST)));
+            if ($host !== preg_replace('/^www\./', '', strtolower((string) $project->domain))) {
+                throw new InvalidArgumentException("The target page must be on {$project->domain}: {$value}");
+            }
+
             return mb_substr($value, 0, 2048);
         }
 

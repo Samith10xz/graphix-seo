@@ -76,8 +76,17 @@ class DiscoverCompetitors implements ShouldQueue
             Log::warning('Competitor snapshots failed', ['project' => $project->id, 'error' => $e->getMessage()]);
         }
 
+        // Nothing real to compare: no AI text, and the step stays open saying what is needed.
+        $withData = $competitors->filter(fn ($c) => $c->shared_keywords !== null || $c->organic_keywords !== null
+            || ($c->metrics['snapshot']['ok'] ?? false));
+        $needs = match (true) {
+            $competitors->isEmpty() => 'Add 3–5 competitor websites, then press Refresh data.',
+            $withData->isEmpty() => 'No data came back for the competitors yet (their home pages could not be reached). Check the domains, then press Refresh data.',
+            default => null,
+        };
+
         $insights = null;
-        if ($competitors->isNotEmpty()) {
+        if ($needs === null) {
             try {
                 $insights = $ai->run('analysis', 'competitor_insights', $project,
                     system: 'You are a senior SEO strategist. Use ONLY the numbers given; "?" means unknown, never guess it. '
@@ -94,11 +103,12 @@ class DiscoverCompetitors implements ShouldQueue
 
         $step->refresh();
         $step->update([
-            'status' => $step->isApproved() ? ProjectStep::APPROVED : ProjectStep::REVIEW,
+            'status' => $step->isApproved() ? ProjectStep::APPROVED : ($needs ? ProjectStep::READY : ProjectStep::REVIEW),
             'data' => array_merge($step->data ?? [], [
                 'insights' => $insights,
                 'own_snapshot' => $own,
                 'notice' => $notice,
+                'needs' => $needs,
                 'generated_at' => now()->toIso8601String(),
             ]),
         ]);

@@ -37,6 +37,9 @@
     <section class="card"><div class="empty">This step is locked.</div></section>
 @else
 
+@if (! empty($data['needs']) && $step->status === 'ready')
+    <div class="alert info" role="status">{{ $data['needs'] }}</div>
+@endif
 @if (! empty($data['notice']))
     <div class="alert warn" role="status">{{ $data['notice'] }}</div>
 @endif
