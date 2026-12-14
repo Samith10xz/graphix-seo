@@ -50,12 +50,25 @@ class GeminiProvider implements AiProvider
         }
 
         $response = $this->post($model, $body);
+        $tried = [];
 
         // A retired or unavailable model name (e.g. left in .env): try the current default once.
         $fallback = $this->config['fallback_model'] ?? null;
         if ($response->status() === 404 && $fallback && $fallback !== $model) {
             $model = $fallback;
             $response = $this->post($model, $body);
+        }
+
+        // Google Search requested but none run (e.g. not on this key's tier for this model): try the search fallback once.
+        $searchFallback = $this->config['search_fallback_model'] ?? null;
+        if (($options['google_search'] ?? false) && $response->successful() && $searchFallback && $searchFallback !== $model
+            && empty($response->json('candidates.0.groundingMetadata.groundingChunks'))) {
+            $retry = $this->post($searchFallback, $body);
+            $tried[] = $searchFallback.' ('.$retry->status().', '.count($retry->json('candidates.0.groundingMetadata.groundingChunks') ?? []).' sources)';
+            if ($retry->successful() && ! empty($retry->json('candidates.0.groundingMetadata.groundingChunks'))) {
+                $model = $searchFallback;
+                $response = $retry;
+            }
         }
 
         if ($response->failed()) {
@@ -73,6 +86,7 @@ class GeminiProvider implements AiProvider
                 'grounding' => $response->json('candidates.0.groundingMetadata', []),
                 'finish_reason' => $response->json('candidates.0.finishReason'),
                 'thinking_tokens' => (int) $response->json('usageMetadata.thoughtsTokenCount', 0),
+                'also_tried' => $tried,
             ],
         );
     }
