@@ -170,14 +170,13 @@ class PlanTest extends TestCase
         $data->method('competitors')->willThrowException(new RuntimeException('DataForSEO login is not set'));
         $ai = $this->createMock(AiManager::class);
 
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'API key not valid']], 400), '*' => Http::response('', 500)]);
         config(['ai.providers.gemini.api_key' => null]);
-        Http::fake(['*' => Http::response('', 500)]);
         (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
         $this->assertStringContainsString('add GEMINI_API_KEY', $step->fresh()->data['notice']);
 
         config(['ai.providers.gemini.api_key' => 'bad-key']);
         app()->forgetInstance(AiManager::class);
-        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'API key not valid']], 400), '*' => Http::response('', 500)]);
         (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
         $this->assertStringContainsString('did not accept the API key', $step->fresh()->data['notice']);
     }
