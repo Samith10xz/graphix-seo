@@ -162,6 +162,26 @@ class PlanTest extends TestCase
             ->assertSee('Google search')->assertSee('Ranks for: courier sri lanka');
     }
 
+    public function test_notice_says_why_gemini_backup_did_not_run(): void
+    {
+        $project = $this->project();
+        $step = $project->steps()->firstOrFail();
+        $data = $this->createMock(KeywordDataProvider::class);
+        $data->method('competitors')->willThrowException(new RuntimeException('DataForSEO login is not set'));
+        $ai = $this->createMock(AiManager::class);
+
+        config(['ai.providers.gemini.api_key' => null]);
+        Http::fake(['*' => Http::response('', 500)]);
+        (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
+        $this->assertStringContainsString('add GEMINI_API_KEY', $step->fresh()->data['notice']);
+
+        config(['ai.providers.gemini.api_key' => 'bad-key']);
+        app()->forgetInstance(AiManager::class);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'API key not valid']], 400), '*' => Http::response('', 500)]);
+        (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
+        $this->assertStringContainsString('did not accept the API key', $step->fresh()->data['notice']);
+    }
+
     public function test_gemini_search_without_sources_finds_nothing(): void
     {
         $project = $this->project();

@@ -58,7 +58,7 @@ class DiscoverCompetitors implements ShouldQueue
             } catch (Throwable $e) {
                 Log::warning('Competitor discovery skipped', ['project' => $project->id, 'error' => $e->getMessage()]);
                 $notice = self::noticeFor($e);
-                $notice = $this->findWithGemini($project, $finder) ?? $notice;
+                $notice = $this->findWithGemini($project, $finder, $notice);
             }
         }
 
@@ -120,18 +120,28 @@ class DiscoverCompetitors implements ShouldQueue
      * Backup discovery when DataForSEO is unavailable: live Google searches through Gemini.
      * Returns the notice to show, or null when Gemini could not help either.
      */
-    private function findWithGemini(Project $project, ?GeminiCompetitorFinder $finder): ?string
+    private function findWithGemini(Project $project, ?GeminiCompetitorFinder $finder, string $dataNotice): string
     {
-        if (! $finder || ! config('ai.providers.gemini.api_key')) {
-            return null;
+        if (! $finder) {
+            return $dataNotice;
+        }
+        if (! config('ai.providers.gemini.api_key')) {
+            return $dataNotice.' Backup search with Google is off: add GEMINI_API_KEY on the server to turn it on.';
         }
 
         try {
             $found = $finder->find($project);
         } catch (Throwable $e) {
             Log::warning('Gemini competitor search failed', ['project' => $project->id, 'error' => $e->getMessage()]);
+            $why = preg_match('/Gemini API error (\d{3})/', $e->getMessage(), $m)
+                ? match ((int) $m[1]) {
+                    400, 401, 403 => 'Gemini did not accept the API key (error '.$m[1].'). Use a key from aistudio.google.com that starts with "AIza".',
+                    429 => 'Gemini\'s limit was reached (error 429). Try again later or check the plan in AI Studio.',
+                    default => 'Gemini returned error '.$m[1].'.',
+                }
+                : 'Gemini returned no usable search results.';
 
-            return null;
+            return $dataNotice.' Backup search with Google also failed: '.$why;
         }
 
         foreach ($found as $row) {
