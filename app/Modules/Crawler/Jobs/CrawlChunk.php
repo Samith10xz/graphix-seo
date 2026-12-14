@@ -62,11 +62,32 @@ class CrawlChunk implements ShouldQueue
         $fetched = $fetcher->many($allowed->pluck('url')->all());
         $pages = [];
         $newLinks = [];
+        $requeue = [];
+        $gaveUp = [];
+        $attempts = $state['throttle_attempts'] ?? [];
+        $maxAttempts = max(1, (int) config('crawler.throttle_attempts', 3));
 
         foreach ($allowed as $row) {
             $r = $fetched[$row->url];
             if ($r['error'] !== null) {
                 continue; // unreachable: reported later through link checks
+            }
+
+            // Rate limit or bot check: the body is not the real page, so never audit it.
+            // Put the URL back for a later chunk; after a few tries, give up and count it.
+            if (Fetcher::isThrottled($r['status'], $r['body'])) {
+                $tries = ($attempts[$row->id] ?? 0) + 1;
+                if ($tries < $maxAttempts) {
+                    $attempts[$row->id] = $tries;
+                    $requeue[] = $row->id;
+                } else {
+                    unset($attempts[$row->id]);
+                    $gaveUp[] = $row->id;
+                    $state['throttled_urls'] = ($state['throttled_urls'] ?? 0) + 1;
+                    $state['throttled_examples'] = array_slice(array_merge($state['throttled_examples'] ?? [], [$row->url]), 0, 10);
+                }
+
+                continue;
             }
 
             $final = Url::clean($r['final_url'] ?: $row->url);
@@ -111,12 +132,25 @@ class CrawlChunk implements ShouldQueue
             }
         }
 
-        $crawl->frontier()->whereIn('id', $allowed->pluck('id'))->update(['status' => 'done']);
-        $crawl->update(['state' => array_merge($state, ['chunks' => ($state['chunks'] ?? 0) + 1])]);
+        $crawl->frontier()->whereIn('id', $allowed->pluck('id')->diff($requeue)->diff($gaveUp))->update(['status' => 'done']);
+        if ($gaveUp) {
+            // Remembered so the final link check does not knock on these doors again.
+            $crawl->frontier()->whereIn('id', $gaveUp)->update(['status' => 'throttled']);
+        }
+        if ($requeue) {
+            $crawl->frontier()->whereIn('id', $requeue)->update(['status' => 'pending']);
+        }
+        $crawl->update(['state' => array_merge($state, [
+            'chunks' => ($state['chunks'] ?? 0) + 1,
+            'throttle_attempts' => $attempts,
+        ])]);
 
         $morePending = $crawl->frontier()->where('status', 'pending')->exists();
         if ($morePending && $crawl->pages()->count() < $maxPages) {
-            self::dispatch($crawl->id);
+            // The site asked us to slow down: give it a breather before the next chunk.
+            $requeue
+                ? self::dispatch($crawl->id)->delay(now()->addSeconds((int) config('crawler.throttle_cooldown', 30)))
+                : self::dispatch($crawl->id);
         } else {
             FinishCrawl::dispatch($crawl->id);
         }

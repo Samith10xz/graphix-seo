@@ -13,8 +13,9 @@ final class SiteAnalyzer
     /**
      * @param  list<array>  $pages  page arrays (url, title, description, indexable, scores, issues, redirect?)
      * @param  list<array{from:string,to:string,status:int}>  $broken
+     * @param  int  $throttled  URLs the site refused to serve (rate limit / bot check) even after retries
      */
-    public function analyze(array $pages, ?string $robotsTxt, bool $sitemapFound, bool $llmsFound, array $broken): array
+    public function analyze(array $pages, ?string $robotsTxt, bool $sitemapFound, bool $llmsFound, array $broken, int $throttled = 0): array
     {
         $issues = [];
         $add = function (string $area, string $severity, string $code, string $message) use (&$issues) {
@@ -57,8 +58,14 @@ final class SiteAnalyzer
         if ($broken) {
             $add('seo', 'critical', 'broken_links', count($broken).' broken link(s) found.');
         }
+        if ($throttled > 0) {
+            $add('seo', 'warning', 'crawl_throttled',
+                "{$throttled} URL(s) were not audited: the site rate-limited the crawler or showed a bot check. Allow GraphixSEOBot or re-crawl later.");
+        }
 
-        $scored = array_values(array_filter($pages, fn ($p) => empty($p['redirect'])));
+        $crawled = array_values(array_filter($pages, fn ($p) => empty($p['redirect'])));
+        // Error pages (4xx/5xx) have no content score: average only pages that were really audited.
+        $scored = array_values(array_filter($crawled, fn ($p) => ($p['scores']['seo'] ?? null) !== null));
         $n = max(1, count($scored));
 
         $totals = ['critical' => 0, 'warning' => 0, 'notice' => 0];
@@ -77,8 +84,9 @@ final class SiteAnalyzer
         $ai = $scored ? (int) round(array_sum(array_map(fn ($p) => $p['scores']['ai'] ?? 0, $scored)) / $n) : 0;
 
         return [
-            'pages_crawled' => count($scored),
-            'redirects' => count($pages) - count($scored),
+            'pages_crawled' => count($crawled),
+            'redirects' => count($pages) - count($crawled),
+            'throttled' => $throttled,
             'scores' => ['seo' => max(0, $seo - $penalty('seo')), 'ai' => max(0, $ai - $penalty('ai'))],
             'issue_totals' => $totals,
             'blocked_ai_bots' => $blocked,
@@ -92,16 +100,22 @@ final class SiteAnalyzer
     private function duplicates(array $pages, string $field): array
     {
         $seen = [];
+        $label = [];
         foreach ($pages as $p) {
-            $v = mb_strtolower(trim((string) ($p[$field] ?? '')));
-            if ($v !== '' && ! empty($p['indexable'])) {
+            $raw = trim((string) ($p[$field] ?? ''));
+            $v = mb_strtolower($raw);
+            // A page whose canonical points elsewhere (e.g. ?_pos=… tracking URLs) is not a duplicate.
+            $canonical = (string) ($p['canonical'] ?? '');
+            $canonicalised = $canonical !== '' && Url::normalize($canonical) !== Url::normalize($p['url']);
+            if ($v !== '' && ! empty($p['indexable']) && ! $canonicalised) {
                 $seen[$v][] = $p['url'];
+                $label[$v] ??= $raw;
             }
         }
         $out = [];
         foreach ($seen as $value => $urls) {
             if (count($urls) > 1) {
-                $out[] = ['value' => $value, 'urls' => $urls];
+                $out[] = ['value' => $label[$value], 'urls' => $urls];
             }
         }
 
