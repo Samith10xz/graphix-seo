@@ -17,6 +17,14 @@ class GeminiProvider implements AiProvider
         return 'gemini';
     }
 
+    private function post(string $model, array $body): \Illuminate\Http\Client\Response
+    {
+        return Http::withHeaders(['x-goog-api-key' => $this->config['api_key']])
+            ->timeout(config('ai.timeout', 120))
+            ->retry(2, 2000, throw: false, when: fn ($e) => ! ($e instanceof \Illuminate\Http\Client\RequestException && $e->response->status() === 404))
+            ->post("{$this->config['base_url']}/models/{$model}:generateContent", $body);
+    }
+
     public function complete(string $system, string $prompt, array $options = []): AiResponse
     {
         if (empty($this->config['api_key'])) {
@@ -41,10 +49,14 @@ class GeminiProvider implements AiProvider
             unset($body['generationConfig']['responseMimeType']); // not allowed together with tools
         }
 
-        $response = Http::withHeaders(['x-goog-api-key' => $this->config['api_key']])
-            ->timeout(config('ai.timeout', 120))
-            ->retry(2, 2000, throw: false)
-            ->post("{$this->config['base_url']}/models/{$model}:generateContent", $body);
+        $response = $this->post($model, $body);
+
+        // A retired or unavailable model name (e.g. left in .env): try the current default once.
+        $fallback = $this->config['fallback_model'] ?? null;
+        if ($response->status() === 404 && $fallback && $fallback !== $model) {
+            $model = $fallback;
+            $response = $this->post($model, $body);
+        }
 
         if ($response->failed()) {
             throw new RuntimeException('Gemini API error '.$response->status().': '.$response->json('error.message', $response->body()));
