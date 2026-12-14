@@ -5,6 +5,7 @@ namespace App\Modules\Competitors\Jobs;
 use App\Contracts\KeywordDataProvider;
 use App\Modules\AI\AiManager;
 use App\Modules\Competitors\Models\Competitor;
+use App\Modules\Competitors\Services\GeminiCompetitorFinder;
 use App\Modules\Competitors\Services\SnapshotService;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Projects\Models\Project;
@@ -32,7 +33,7 @@ class DiscoverCompetitors implements ShouldQueue
 
     public function __construct(public int $projectId, public int $stepId, public bool $discover = true) {}
 
-    public function handle(KeywordDataProvider $data, AiManager $ai, SnapshotService $snapshots): void
+    public function handle(KeywordDataProvider $data, AiManager $ai, SnapshotService $snapshots, ?GeminiCompetitorFinder $finder = null): void
     {
         $project = Project::findOrFail($this->projectId);
         $step = ProjectStep::findOrFail($this->stepId);
@@ -57,6 +58,7 @@ class DiscoverCompetitors implements ShouldQueue
             } catch (Throwable $e) {
                 Log::warning('Competitor discovery skipped', ['project' => $project->id, 'error' => $e->getMessage()]);
                 $notice = self::noticeFor($e);
+                $notice = $this->findWithGemini($project, $finder) ?? $notice;
             }
         }
 
@@ -114,6 +116,40 @@ class DiscoverCompetitors implements ShouldQueue
         ]);
     }
 
+    /**
+     * Backup discovery when DataForSEO is unavailable: live Google searches through Gemini.
+     * Returns the notice to show, or null when Gemini could not help either.
+     */
+    private function findWithGemini(Project $project, ?GeminiCompetitorFinder $finder): ?string
+    {
+        if (! $finder || ! config('ai.providers.gemini.api_key')) {
+            return null;
+        }
+
+        try {
+            $found = $finder->find($project);
+        } catch (Throwable $e) {
+            Log::warning('Gemini competitor search failed', ['project' => $project->id, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        foreach ($found as $row) {
+            $competitor = Competitor::firstOrNew(['project_id' => $project->id, 'domain' => $row['domain']]);
+            if (! $competitor->exists) {
+                $competitor->source = 'search';
+            }
+            $competitor->metrics = array_merge($competitor->metrics ?? [], [
+                'search' => ['keywords' => $row['keywords'], 'why' => $row['why'], 'found_at' => now()->toIso8601String()],
+            ]);
+            $competitor->save();
+        }
+
+        return $found
+            ? 'Found '.count($found).' competitor(s) with live Google searches (through Gemini), because DataForSEO is unavailable. Keyword and traffic numbers appear once DataForSEO works again.'
+            : 'Google searches (through Gemini) found no clear competitors. Add them by hand below.';
+    }
+
     /** Plain-English reason automatic discovery did not run. */
     public static function noticeFor(Throwable $e): string
     {
@@ -137,6 +173,9 @@ class DiscoverCompetitors implements ShouldQueue
             $parts[] = 'shared keywords '.($c->shared_keywords ?? '?');
             $parts[] = 'organic keywords '.($c->organic_keywords ?? '?');
             $parts[] = 'est. monthly traffic '.($c->estimated_traffic ?? '?');
+            if (! empty($c->metrics['search']['keywords'])) {
+                $parts[] = 'seen in Google results for: '.implode(', ', array_slice($c->metrics['search']['keywords'], 0, 5));
+            }
         }
         if ($s && ($s['ok'] ?? false)) {
             $parts[] = "home page: SEO score {$s['seo_score']}, AI score {$s['ai_score']}, {$s['word_count']} words, "

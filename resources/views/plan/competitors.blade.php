@@ -84,7 +84,7 @@
     @endif
     <section class="card">
         <p class="ct">How to read this</p>
-        <div class="muted small" style="line-height:1.6">Each site's home page is checked the same way as your crawl. <span class="pill warn">Amber</span> marks a number where a competitor is clearly ahead of you. Keyword and traffic numbers come from DataForSEO when it is set up.</div>
+        <div class="muted small" style="line-height:1.6">Each site's home page is checked the same way as your crawl. <span class="pill warn">Amber</span> marks a number where a competitor is clearly ahead of you. Competitors marked "Google search" were found by live Google searches through Gemini. Keyword and traffic numbers come from DataForSEO when it is set up.</div>
     </section>
 </aside>
 </div>
@@ -110,7 +110,10 @@
             <tr @if (! $c->included) style="opacity:.55" @endif>
                 <td style="font-weight:500">
                     <a href="https://{{ $c->domain }}" target="_blank" rel="noopener">{{ $c->domain }}</a>
-                    <span class="pill neutral">{{ $c->source === 'manual' ? 'Added' : 'Found' }}</span>
+                    <span class="pill neutral">{{ match ($c->source) { 'manual' => 'Added', 'search' => 'Google search', default => 'Found' } }}</span>
+                    @if (! empty($c->metrics['search']['keywords']))
+                        <div class="muted xs" style="white-space:normal;max-width:320px;margin-top:4px">Ranks for: {{ implode(', ', array_slice($c->metrics['search']['keywords'], 0, 4)) }}</div>
+                    @endif
                     @if ($s && ! ($s['ok'] ?? false))<span class="pill crit" title="{{ $s['error'] ?? 'HTTP '.($s['status'] ?? 0) }}">Not reachable</span>@endif
                 </td>
                 <td>{{ $c->shared_keywords !== null ? Ui::num($c->shared_keywords) : '—' }}</td>

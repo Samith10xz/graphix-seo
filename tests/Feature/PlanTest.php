@@ -8,6 +8,7 @@ use App\Models\Workspace;
 use App\Modules\AI\AiManager;
 use App\Modules\Competitors\Jobs\DiscoverCompetitors;
 use App\Modules\Competitors\Jobs\SnapshotCompetitor;
+use App\Modules\Competitors\Services\GeminiCompetitorFinder;
 use App\Modules\Competitors\Services\SnapshotService;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Projects\Models\Project;
@@ -105,6 +106,72 @@ class PlanTest extends TestCase
             $this->assertStringContainsString('no credit left', DiscoverCompetitors::noticeFor($e));
         }
         $this->assertStringNotContainsString('{', DiscoverCompetitors::noticeFor(new RuntimeException('{"raw":"json"}')));
+    }
+
+    private function fakeGeminiSearch(): void
+    {
+        config(['ai.providers.gemini.api_key' => 'test-key', 'ai.tasks.search' => 'gemini']);
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [['text' => "```json\n".json_encode(['competitors' => [
+                        ['domain' => 'https://www.rival.lk/', 'keywords' => ['courier sri lanka'], 'why' => 'Ranks top 3'],
+                        ['domain' => 'facebook.com', 'keywords' => ['courier sri lanka'], 'why' => 'Social'],
+                        ['domain' => 'parcel.lk', 'keywords' => ['courier sri lanka'], 'why' => 'Own site'],
+                        ['domain' => 'invented-from-memory.lk', 'keywords' => ['courier'], 'why' => 'Not in sources'],
+                    ]])."\n```"]]],
+                    'groundingMetadata' => ['groundingChunks' => [
+                        ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', 'title' => 'rival.lk']],
+                        ['web' => ['uri' => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/def', 'title' => 'facebook.com']],
+                    ]],
+                ]],
+                'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 20],
+            ]),
+            'https://parcel.lk/' => Http::response('<html lang="en"><head><title>Parcel</title></head><body><h1>Courier</h1><p>Short.</p></body></html>'),
+            'https://rival.lk/' => Http::response('<html lang="en"><head><title>Rival</title></head><body><h1>Courier service</h1><p>'.str_repeat('Reliable courier delivery. ', 40).'</p></body></html>'),
+            '*' => Http::response('', 500),
+        ]);
+    }
+
+    public function test_gemini_search_finds_competitors_when_dataforseo_fails(): void
+    {
+        $project = $this->project();
+        $project->keywords()->create(['keyword' => 'courier sri lanka', 'source' => 'manual']);
+        $this->fakeGeminiSearch();
+
+        $data = $this->createMock(KeywordDataProvider::class);
+        $data->method('competitors')->willThrowException(new RuntimeException('DataForSEO login is not set'));
+        $ai = $this->createMock(AiManager::class);
+        $ai->method('run')->willThrowException(new RuntimeException('no AI summary in this test'));
+
+        $step = $project->steps()->firstOrFail();
+        (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
+
+        // Only the site Google actually returned is kept: no social network, no own site, nothing from memory.
+        $this->assertSame(['rival.lk'], $project->competitors()->pluck('domain')->all());
+        $rival = $project->competitors()->firstOrFail();
+        $this->assertSame('search', $rival->source);
+        $this->assertSame(['courier sri lanka'], $rival->metrics['search']['keywords']);
+        $this->assertTrue($rival->metrics['snapshot']['ok']);
+
+        $step->refresh();
+        $this->assertSame('review', $step->status);
+        $this->assertStringContainsString('live Google searches', $step->data['notice']);
+
+        $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertOk()
+            ->assertSee('Google search')->assertSee('Ranks for: courier sri lanka');
+    }
+
+    public function test_gemini_search_without_sources_finds_nothing(): void
+    {
+        $project = $this->project();
+        config(['ai.providers.gemini.api_key' => 'test-key']);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => '{"competitors":[{"domain":"rival.lk"}]}']]]]],
+        ])]);
+
+        $this->expectException(RuntimeException::class);
+        app(GeminiCompetitorFinder::class)->find($project);
     }
 
     public function test_add_toggle_remove_competitors(): void
