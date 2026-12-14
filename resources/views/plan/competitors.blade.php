@@ -89,6 +89,21 @@
 </aside>
 </div>
 
+@if (! empty($data['search_details']))
+    @php $sd = $data['search_details']; @endphp
+    <details class="card small">
+        <summary style="cursor:pointer;font-weight:600">Google search details (backup discovery through Gemini)</summary>
+        <div style="margin-top:10px;line-height:1.7">
+            <div><strong>Model:</strong> {{ $sd['model'] ?? '—' }}</div>
+            <div><strong>Searches run:</strong> {{ implode(' · ', $sd['queries'] ?? []) ?: '—' }}</div>
+            <div><strong>Sites Gemini proposed:</strong> {{ implode(', ', array_filter($sd['proposed'] ?? [])) ?: ($sd['answer_read'] ?? true ? 'none' : 'answer could not be read') }}</div>
+            <div><strong>Sites in Google's results:</strong> {{ implode(', ', $sd['sources'] ?? []) ?: '—' }}</div>
+            @if (! empty($sd['error']))<div><strong>Error:</strong> {{ $sd['error'] }}</div>@endif
+            <div class="muted xs">A proposed site is kept only when it also appears in Google's results, and big platforms (social, marketplaces, directories) are skipped.</div>
+        </div>
+    </details>
+@endif
+
 <section class="card" style="padding:0">
     <div style="padding:18px 20px 8px"><p class="ct" style="margin:0">Side-by-side</p></div>
     <div class="scroll">
