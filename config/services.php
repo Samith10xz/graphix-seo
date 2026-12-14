@@ -17,6 +17,13 @@ return [
         'cache_days' => 7,
     ],
 
+    // Google sign-in for Search Console (OAuth client from Google Cloud Console → APIs & Services → Credentials).
+    // Authorised redirect URI: https://<your app address>/google/callback
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+    ],
+
     'pagespeed' => [
         'key' => env('PAGESPEED_API_KEY'),
     ],

@@ -22,15 +22,16 @@
         <span class="nav lock">Site Structure · soon</span>
         <a class="nav {{ request()->routeIs('crawler.issues') ? 'on' : '' }}" href="{{ route('crawler.issues', $project) }}">Issues</a>
         <a class="nav {{ request()->routeIs('keywords.*') ? 'on' : '' }}" href="{{ route('keywords.index', $project) }}">Keyword Tracker</a>
+        <a class="nav {{ request()->routeIs('gsc.*') ? 'on' : '' }}" href="{{ route('gsc.index', $project) }}">Search Console</a>
 
-        @php $planSteps = $project->steps()->where('enabled', true)->get(['id', 'name', 'status', 'position']); @endphp
+        @php $planSteps = $project->steps()->where('enabled', true)->get(['id', 'key', 'name', 'status', 'position']); @endphp
         @if ($planSteps->isNotEmpty())
             <div class="navlabel">SEO plan steps</div>
             @foreach ($planSteps->take(3) as $i => $step)
-                <span class="nav {{ $step->status === 'locked' ? 'lock' : '' }}">{{ $i + 1 }} · {{ $step->name }}{{ $step->status === 'locked' ? ' · locked' : '' }}</span>
+                <a class="nav {{ request()->routeIs('plan.show') && request()->route('key') === $step->key ? 'on' : '' }}" href="{{ route('plan.show', [$project, $step->key]) }}">{{ $i + 1 }} · {{ $step->name }}{{ $step->status === 'locked' ? ' · locked' : '' }}</a>
             @endforeach
             @if ($planSteps->count() > 3)
-                <span class="nav lock">+ {{ $planSteps->count() - 3 }} more steps</span>
+                <a class="nav" href="{{ route('plan.index', $project) }}">+ {{ $planSteps->count() - 3 }} more steps</a>
             @endif
         @endif
         <div class="navlabel">Coming in Phase 4</div>
