@@ -1,0 +1,170 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contracts\KeywordDataProvider;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Modules\AI\AiManager;
+use App\Modules\Competitors\Jobs\DiscoverCompetitors;
+use App\Modules\Competitors\Jobs\SnapshotCompetitor;
+use App\Modules\Competitors\Services\SnapshotService;
+use App\Modules\Plan\Models\ProjectStep;
+use App\Modules\Projects\Models\Project;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use RuntimeException;
+use Tests\TestCase;
+
+class PlanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+        Http::preventStrayRequests();
+    }
+
+    private function project(string $role = 'owner'): Project
+    {
+        $user = User::create(['name' => 'Owner', 'email' => "{$role}@example.com", 'password' => 'secret-password-1']);
+        $workspace = Workspace::create(['name' => 'Graphix', 'slug' => 'graphix']);
+        $workspace->users()->attach($user->id, ['role' => 'owner']);
+        $this->actingAs($user)->post('/projects', ['url' => 'parcel.lk', 'country' => 'LK', 'language' => 'en', 'max_pages' => 50]);
+
+        if ($role !== 'owner') {
+            $workspace->users()->updateExistingPivot($user->id, ['role' => $role]);
+        }
+
+        return Project::firstOrFail();
+    }
+
+    private function fakeHomePages(): void
+    {
+        Http::fake([
+            'https://parcel.lk/' => Http::response('<html lang="en"><head><title>Parcel</title></head><body><h1>Courier</h1><p>Short.</p></body></html>'),
+            'https://rival.lk/' => Http::response('<html lang="en"><head><title>Rival courier service Sri Lanka</title><meta name="description" content="Fast courier"></head><body><h1>Courier service</h1><p>'.str_repeat('Reliable courier delivery across Sri Lanka. ', 60).'</p></body></html>'),
+            '*' => Http::response('', 500),
+        ]);
+    }
+
+    public function test_new_project_opens_competitor_step_first(): void
+    {
+        $project = $this->project();
+        $steps = $project->steps()->get();
+
+        $this->assertCount(count(config('seo_plan.steps')), $steps);
+        $this->assertSame('generating', $steps->first()->status);
+        $this->assertSame('locked', $steps->get(1)->status);
+        Queue::assertPushed(DiscoverCompetitors::class);
+
+        $this->get("/projects/{$project->id}/plan")->assertRedirect("/projects/{$project->id}/plan/competitor_analysis");
+        $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertOk()
+            ->assertSee('Competitor Analysis')->assertSee('Collecting data')->assertSee('SEO Plan');
+        $this->get("/projects/{$project->id}/plan/keyword_research")->assertOk()->assertSee('This step is locked');
+        $this->get("/projects/{$project->id}/plan/nope")->assertNotFound();
+    }
+
+    public function test_discovery_without_dataforseo_still_compares_home_pages(): void
+    {
+        $project = $this->project();
+        $project->competitors()->create(['domain' => 'rival.lk', 'source' => 'manual']);
+        $this->fakeHomePages();
+
+        $data = $this->createMock(KeywordDataProvider::class);
+        $data->method('competitors')->willThrowException(new RuntimeException('DataForSEO login is not set'));
+        $ai = $this->createMock(AiManager::class);
+        $ai->method('run')->willThrowException(new RuntimeException('no AI key in tests'));
+
+        $step = $project->steps()->firstOrFail();
+        (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class));
+
+        $step->refresh();
+        $this->assertSame('review', $step->status);
+        $this->assertStringContainsString('no DataForSEO login', $step->data['notice']);
+        $this->assertTrue($step->data['own_snapshot']['ok']);
+
+        $snap = $project->competitors()->firstOrFail()->metrics['snapshot'];
+        $this->assertTrue($snap['ok']);
+        $this->assertGreaterThan(300, $snap['word_count']);
+        $this->assertSame('Courier service', $snap['h1']);
+
+        $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertOk()
+            ->assertSee('rival.lk')->assertSee('Automatic discovery is off')->assertSee('Approve step');
+    }
+
+    public function test_add_toggle_remove_competitors(): void
+    {
+        $project = $this->project();
+        $url = "/projects/{$project->id}/plan/competitor_analysis";
+
+        $this->from($url)->post("/projects/{$project->id}/competitors", ['domains' => "https://www.Rival.lk/about\nparcel.lk\nnot a domain\nother.com"])
+            ->assertRedirect($url);
+        $this->assertSame(['other.com', 'rival.lk'], $project->competitors()->orderBy('domain')->pluck('domain')->all());
+        Queue::assertPushed(SnapshotCompetitor::class, 2);
+
+        $rival = $project->competitors()->where('domain', 'rival.lk')->firstOrFail();
+        $this->from($url)->patch("/projects/{$project->id}/competitors/{$rival->id}", ['included' => 0])->assertRedirect($url);
+        $this->assertFalse($rival->fresh()->included);
+
+        $this->from($url)->delete("/projects/{$project->id}/competitors/{$rival->id}")->assertRedirect($url);
+        $this->assertSame(['other.com'], $project->competitors()->pluck('domain')->all());
+    }
+
+    public function test_approve_unlocks_next_step_and_reopen_works(): void
+    {
+        $project = $this->project();
+        $step = $project->steps()->firstOrFail();
+        $step->update(['status' => ProjectStep::REVIEW]);
+
+        // Needs at least one included competitor.
+        $this->post("/projects/{$project->id}/plan/competitor_analysis/approve")->assertSessionHasErrors('approve');
+
+        $project->competitors()->create(['domain' => 'rival.lk', 'source' => 'manual']);
+        $this->post("/projects/{$project->id}/plan/competitor_analysis/approve")
+            ->assertRedirect("/projects/{$project->id}/plan/keyword_research");
+
+        $this->assertSame('approved', $step->fresh()->status);
+        $next = $project->steps()->where('key', 'keyword_research')->firstOrFail();
+        $this->assertSame('review', $next->status); // manual step: open for notes straight away
+
+        $this->post("/projects/{$project->id}/plan/keyword_research/notes", ['notes' => 'Seed list agreed with client.'])->assertRedirect();
+        $this->assertSame('Seed list agreed with client.', $next->fresh()->notes);
+        $this->get("/projects/{$project->id}/plan/keyword_research")->assertOk()->assertSee('Seed list agreed with client.');
+
+        $this->post("/projects/{$project->id}/plan/competitor_analysis/reopen")->assertRedirect();
+        $this->assertSame('review', $step->fresh()->status);
+    }
+
+    public function test_refresh_restarts_generation(): void
+    {
+        $project = $this->project();
+        $project->steps()->firstOrFail()->update(['status' => ProjectStep::REVIEW]);
+
+        $this->post("/projects/{$project->id}/plan/competitor_analysis/refresh")->assertRedirect();
+        $this->assertSame('generating', $project->steps()->firstOrFail()->status);
+        Queue::assertPushed(DiscoverCompetitors::class, 2);
+    }
+
+    public function test_members_can_view_but_not_change_the_plan(): void
+    {
+        $project = $this->project('member');
+        $project->steps()->firstOrFail()->update(['status' => ProjectStep::REVIEW]);
+
+        $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertOk()->assertDontSee('Approve step');
+        $this->post("/projects/{$project->id}/plan/competitor_analysis/approve")->assertForbidden();
+        $this->post("/projects/{$project->id}/competitors", ['domains' => 'rival.lk'])->assertForbidden();
+    }
+
+    public function test_other_workspaces_cannot_see_the_plan(): void
+    {
+        $project = $this->project();
+        $this->actingAs(User::create(['name' => 'X', 'email' => 'x@example.com', 'password' => 'secret-password-2']));
+
+        $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertForbidden();
+        $this->post("/projects/{$project->id}/competitors", ['domains' => 'rival.lk'])->assertForbidden();
+    }
+}
