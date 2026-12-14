@@ -14,7 +14,7 @@
     $own = $data['own_snapshot'] ?? null;
     $included = $competitors->where('included', true);
     $bullets = collect(preg_split('/\R/', (string) ($data['insights'] ?? '')))
-        ->map(fn ($l) => trim(preg_replace('/^\s*([-*•]|\d+[.)])\s*/u', '', $l)))
+        ->map(fn ($l) => trim(str_replace(['**', '__'], '', preg_replace('/^\s*([-*•]|\d+[.)])\s*/u', '', $l))))
         ->filter()->values();
     $cell = function (?array $s, string $k, string $fmt = 'num') {
         if (! $s || ! ($s['ok'] ?? false) || ! array_key_exists($k, $s)) return '—';
