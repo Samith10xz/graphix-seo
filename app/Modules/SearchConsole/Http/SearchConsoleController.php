@@ -106,10 +106,11 @@ class SearchConsoleController extends Controller
     private function report(Project $project): array
     {
         $daily = GscDaily::where('project_id', $project->id)->orderBy('date')->get();
-        // Last 28 days vs the 28 before them; no overlap when Google has less than 56 days of data.
-        $n = $daily->count();
-        $last = $daily->slice(max(0, $n - 28));
-        $prev = $n > 28 ? $daily->slice(max(0, $n - 56), min(28, $n - 28)) : collect();
+        // Last 28 days vs the 28 days before them, by date (gaps in Google's data do not shift the windows).
+        $cut = now()->subDays(28)->toDateString();
+        $from = now()->subDays(56)->toDateString();
+        $last = $daily->filter(fn ($d) => (string) $d->date > $cut);
+        $prev = $daily->filter(fn ($d) => (string) $d->date > $from && (string) $d->date <= $cut);
         $sum = fn (Collection $rows) => [
             'clicks' => (int) $rows->sum('clicks'),
             'impressions' => (int) $rows->sum('impressions'),
