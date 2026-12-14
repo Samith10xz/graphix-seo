@@ -38,7 +38,9 @@
         <p class="ct">Choose the Search Console property for {{ $project->domain }}</p>
         <div class="muted small">Connected as {{ $connection->google_email ?? 'a Google account' }}.</div>
         @if ($sitesError)
-            <div class="alert crit" style="margin-top:12px">{{ $sitesError }}</div>
+            <div class="alert crit" style="margin-top:12px">{{ $sitesError }}
+                @if (str_contains($sitesError, 'scope'))<br>Google did not give Search Console access. Click <strong>Reconnect with Google</strong> below and, on Google's screen, tick the box for Search Console data.@endif
+            </div>
         @elseif ($sites === [])
             <div class="empty">This Google account cannot see any Search Console properties. Add it as a user of the site in Search Console (Settings → Users and permissions), or connect a different account.</div>
         @elseif ($canManage)
@@ -55,7 +57,10 @@
             @if (! $suggested)<div class="hint">None of these match {{ $project->domain }} exactly. Pick the right one, or add the site to Search Console first.</div>@endif
         @endif
         @if ($canManage)
-            <form method="post" action="{{ route('google.disconnect', $project) }}" style="margin-top:14px">@csrf<button class="linkbtn" type="submit" style="color:#B91C1C">Disconnect Google</button></form>
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:14px">
+                <form method="post" action="{{ route('google.connect', $project) }}">@csrf<button class="btn2 btn-sm" type="submit">Reconnect with Google</button></form>
+                <form method="post" action="{{ route('google.disconnect', $project) }}">@csrf<button class="linkbtn" type="submit" style="color:#B91C1C">Disconnect Google</button></form>
+            </div>
         @endif
     </section>
 @else
@@ -74,6 +79,7 @@
         <div style="display:flex;gap:10px;flex-wrap:wrap">
             <form method="post" action="{{ route('gsc.sync', $project) }}">@csrf<button class="btn2 btn-sm" type="submit">Update now</button></form>
             <a class="btn2 btn-sm" href="{{ route('gsc.index', [$project, 'change' => 1]) }}">Change property</a>
+            <form method="post" action="{{ route('google.connect', $project) }}">@csrf<button class="btn2 btn-sm" type="submit">Reconnect</button></form>
         </div>
         @endif
     </section>

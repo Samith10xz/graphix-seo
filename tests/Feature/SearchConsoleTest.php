@@ -117,6 +117,18 @@ class SearchConsoleTest extends TestCase
         $this->assertNotEmpty($query['state']);
     }
 
+    public function test_callback_without_search_console_permission_is_refused(): void
+    {
+        $project = $this->project();
+        Http::fake([SearchConsoleClient::TOKEN_URL => Http::response([
+            'access_token' => 'a', 'refresh_token' => 'r', 'expires_in' => 3599, 'scope' => 'openid email', 'id_token' => '',
+        ])]);
+        $this->post("/projects/{$project->id}/google/connect");
+        $this->get('/google/callback?code=c&state='.session('google_oauth.state'))
+            ->assertRedirect("/projects/{$project->id}/search-console")->assertSessionHasErrors('google');
+        $this->assertSame(0, GoogleConnection::count());
+    }
+
     public function test_property_picker_suggests_match_and_saving_starts_a_sync(): void
     {
         $project = $this->project();

@@ -48,6 +48,11 @@ class GoogleAuthController extends Controller
             return $back->withErrors(['google' => $e->getMessage()]);
         }
 
+        // Google lets people untick individual permissions on its consent screen.
+        if (! str_contains((string) $tokens['scope'], 'webmasters')) {
+            return $back->withErrors(['google' => 'Google signed you in but did not allow Search Console access. Click Connect with Google again and tick the box for Search Console data on Google\'s screen.']);
+        }
+
         $existing = GoogleConnection::where('workspace_id', $project->workspace_id)->first();
         $refresh = $tokens['refresh_token'] ?? $existing?->refresh_token;
         if (! $refresh) {
