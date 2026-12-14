@@ -69,7 +69,11 @@ class GeminiProvider implements AiProvider
             model: $model,
             inputTokens: (int) $response->json('usageMetadata.promptTokenCount', 0),
             outputTokens: (int) $response->json('usageMetadata.candidatesTokenCount', 0),
-            meta: ['grounding' => $response->json('candidates.0.groundingMetadata', [])],
+            meta: [
+                'grounding' => $response->json('candidates.0.groundingMetadata', []),
+                'finish_reason' => $response->json('candidates.0.finishReason'),
+                'thinking_tokens' => (int) $response->json('usageMetadata.thoughtsTokenCount', 0),
+            ],
         );
     }
 }

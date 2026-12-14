@@ -49,7 +49,8 @@ class GeminiCompetitorFinder
                 .$project->domain.' itself. Answer with JSON only, no other text.',
             prompt: $what."\n\nReturn: {\"competitors\":[{\"domain\":\"example.com\",\"keywords\":[\"keyword it ranked for\"],\"why\":\"one short sentence\"}]} "
                 ."with up to {$limit} competitors, most often seen first. Domains without https:// or www.",
-            options: ['google_search' => true, 'max_tokens' => 2048],
+            // generous limit: newer Gemini models spend part of it thinking before they answer
+            options: ['google_search' => true, 'max_tokens' => 16384],
         );
 
         $evidence = $this->sourceDomains($response->meta['grounding'] ?? []);
@@ -60,6 +61,9 @@ class GeminiCompetitorFinder
             'sources' => array_slice($evidence, 0, 30),
             'proposed' => array_slice(array_map(fn ($r) => (string) ($r['domain'] ?? ''), is_array($proposed) ? $proposed : []), 0, 20),
             'answer_read' => $response->json() !== null,
+            'finish_reason' => $response->meta['finish_reason'] ?? null,
+            'thinking_tokens' => $response->meta['thinking_tokens'] ?? null,
+            'answer_start' => mb_substr($response->text, 0, 200),
         ];
         if ($evidence === []) {
             throw new RuntimeException('Gemini did not return any Google search sources');
