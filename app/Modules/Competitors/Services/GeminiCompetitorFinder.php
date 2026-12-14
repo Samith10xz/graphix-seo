@@ -25,6 +25,9 @@ class GeminiCompetitorFinder
         'medium.com', 'apple.com', 'trustpilot.com', 'indeed.com', 'glassdoor.com', 'yellowpages.com', 'vertexaisearch.cloud.google.com',
     ];
 
+    /** What the last search returned, for the "Search details" box (proposed vs. Google sources). */
+    public array $lastRun = [];
+
     public function __construct(private AiManager $ai) {}
 
     /**
@@ -50,12 +53,20 @@ class GeminiCompetitorFinder
         );
 
         $evidence = $this->sourceDomains($response->meta['grounding'] ?? []);
+        $proposed = $response->json()['competitors'] ?? [];
+        $this->lastRun = [
+            'model' => $response->model,
+            'queries' => array_slice($response->meta['grounding']['webSearchQueries'] ?? [], 0, 10),
+            'sources' => array_slice($evidence, 0, 30),
+            'proposed' => array_slice(array_map(fn ($r) => (string) ($r['domain'] ?? ''), is_array($proposed) ? $proposed : []), 0, 20),
+            'answer_read' => $response->json() !== null,
+        ];
         if ($evidence === []) {
             throw new RuntimeException('Gemini did not return any Google search sources');
         }
 
         $out = [];
-        foreach (($response->json()['competitors'] ?? []) as $row) {
+        foreach ((is_array($proposed) ? $proposed : []) as $row) {
             $domain = self::clean((string) ($row['domain'] ?? ''));
             if ($domain === '' || isset($out[$domain]) || $this->isOwn($domain, $project->domain) || $this->ignored($domain)) {
                 continue;

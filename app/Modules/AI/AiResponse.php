@@ -18,6 +18,14 @@ final class AiResponse
     {
         $raw = trim(preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($this->text)));
         $data = json_decode($raw, true);
+        if (! is_array($data)) {
+            // Text around the JSON (common with search grounding): take the outermost {...} block.
+            $start = strpos($raw, '{');
+            $end = strrpos($raw, '}');
+            if ($start !== false && $end > $start) {
+                $data = json_decode(substr($raw, $start, $end - $start + 1), true);
+            }
+        }
 
         return is_array($data) ? $data : null;
     }

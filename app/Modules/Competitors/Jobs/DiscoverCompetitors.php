@@ -31,6 +31,9 @@ class DiscoverCompetitors implements ShouldQueue
     public int $tries = 2;
     public int $timeout = 300;
 
+    /** Details of the Gemini backup search, shown to the team for checking. */
+    private ?array $searchDebug = null;
+
     public function __construct(public int $projectId, public int $stepId, public bool $discover = true) {}
 
     public function handle(KeywordDataProvider $data, AiManager $ai, SnapshotService $snapshots, ?GeminiCompetitorFinder $finder = null): void
@@ -111,6 +114,7 @@ class DiscoverCompetitors implements ShouldQueue
                 'own_snapshot' => $own,
                 'notice' => $notice,
                 'needs' => $needs,
+                'search_details' => $this->searchDebug,
                 'generated_at' => now()->toIso8601String(),
             ]),
         ]);
@@ -131,7 +135,9 @@ class DiscoverCompetitors implements ShouldQueue
 
         try {
             $found = $finder->find($project);
+            $this->searchDebug = $finder->lastRun;
         } catch (Throwable $e) {
+            $this->searchDebug = $finder->lastRun + ['error' => mb_substr($e->getMessage(), 0, 300)];
             Log::warning('Gemini competitor search failed', ['project' => $project->id, 'error' => $e->getMessage()]);
             $why = preg_match('/Gemini API error (\d{3})/', $e->getMessage(), $m)
                 ? match ((int) $m[1]) {
