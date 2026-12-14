@@ -95,6 +95,7 @@
         <summary style="cursor:pointer;font-weight:600">Google search details (backup discovery through Gemini)</summary>
         <div style="margin-top:10px;line-height:1.7">
             <div><strong>Model:</strong> {{ $sd['model'] ?? '—' }}{{ ! empty($sd['also_tried']) ? ' (also tried: '.implode(', ', $sd['also_tried']).')' : '' }}</div>
+            @if (($sd['attempts'] ?? 1) > 1)<div><strong>Attempts:</strong> {{ $sd['attempts'] }} (Gemini skipped the search the first time)</div>@endif
             <div><strong>Searches run:</strong> {{ implode(' · ', $sd['queries'] ?? []) ?: '—' }}</div>
             <div><strong>Sites Gemini proposed:</strong> {{ implode(', ', array_filter($sd['proposed'] ?? [])) ?: ($sd['answer_read'] ?? true ? 'none' : 'answer could not be read') }}</div>
             <div><strong>Sites in Google's results:</strong> {{ implode(', ', $sd['sources'] ?? []) ?: '—' }}</div>

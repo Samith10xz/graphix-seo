@@ -43,24 +43,32 @@ class GeminiCompetitorFinder
             : 'First look up '.$project->domain.' to see what it offers'.($project->niche ? " (niche: {$project->niche})" : '')
                 .", then search Google for 3 to 5 phrases a customer in {$country} would use to find that kind of business.";
 
-        $response = $this->ai->run('search', 'competitor_discovery', $project,
-            system: 'You are an SEO researcher. Use Google Search for every claim. Only list websites that actually appeared in the search results you ran. '
-                .'List businesses that compete for the same customers: skip marketplaces, social networks, directories, news sites, Wikipedia and '
-                .$project->domain.' itself. Answer with JSON only, no other text.',
-            prompt: $what."\n\nReturn: {\"competitors\":[{\"domain\":\"example.com\",\"keywords\":[\"keyword it ranked for\"],\"why\":\"one short sentence\"}]} "
-                ."with up to {$limit} competitors, most often seen first. Domains without https:// or www.",
-            // generous limit: newer Gemini models spend part of it thinking before they answer
-            options: ['google_search' => true, 'max_tokens' => 16384],
-        );
+        $system = 'You are an SEO researcher. Today is '.now()->format('j F Y').'. Your own knowledge of which sites rank is out of date, '
+            .'so you must run Google searches before answering and base the answer only on those results. '
+            .'List businesses that compete for the same customers: skip marketplaces, social networks, directories, news sites, Wikipedia and '
+            .$project->domain.' itself.';
+        $prompt = $what."\n\nThen list up to {$limit} competing websites, most often seen first, one per line, in exactly this form:\n"
+            ."domain.com | keyword it showed up for; another keyword | one short sentence on what they offer\n"
+            .'Write domains without https:// or www. No other text.';
 
+        $response = $this->ask($project, $system, $prompt);
         $evidence = $this->sourceDomains($response->meta['grounding'] ?? []);
-        $proposed = $response->json()['competitors'] ?? [];
+        $attempts = 1;
+        if ($evidence === []) {
+            // Gemini decided it did not need to search: ask once more, firmly.
+            $response = $this->ask($project, $system, "Run a Google search for each keyword below now. Do not answer from memory.\n\n".$prompt);
+            $evidence = $this->sourceDomains($response->meta['grounding'] ?? []);
+            $attempts = 2;
+        }
+
+        $proposed = $this->parseLines($response->text);
         $this->lastRun = [
             'model' => $response->model,
+            'attempts' => $attempts,
             'queries' => array_slice($response->meta['grounding']['webSearchQueries'] ?? [], 0, 10),
             'sources' => array_slice($evidence, 0, 30),
-            'proposed' => array_slice(array_map(fn ($r) => (string) ($r['domain'] ?? ''), is_array($proposed) ? $proposed : []), 0, 20),
-            'answer_read' => $response->json() !== null,
+            'proposed' => array_slice(array_column($proposed, 'domain'), 0, 20),
+            'answer_read' => $proposed !== [],
             'finish_reason' => $response->meta['finish_reason'] ?? null,
             'thinking_tokens' => $response->meta['thinking_tokens'] ?? null,
             'also_tried' => $response->meta['also_tried'] ?? [],
@@ -71,7 +79,7 @@ class GeminiCompetitorFinder
         }
 
         $out = [];
-        foreach ((is_array($proposed) ? $proposed : []) as $row) {
+        foreach ($proposed as $row) {
             $domain = self::clean((string) ($row['domain'] ?? ''));
             if ($domain === '' || isset($out[$domain]) || $this->isOwn($domain, $project->domain) || $this->ignored($domain)) {
                 continue;
@@ -90,6 +98,49 @@ class GeminiCompetitorFinder
         }
 
         return array_values($out);
+    }
+
+    private function ask(Project $project, string $system, string $prompt): \App\Modules\AI\AiResponse
+    {
+        // generous limit: newer Gemini models spend part of it thinking before they answer
+        return $this->ai->run('search', 'competitor_discovery', $project, system: $system, prompt: $prompt,
+            options: ['google_search' => true, 'max_tokens' => 16384]);
+    }
+
+    /**
+     * Read "domain | keyword; keyword | why" lines (JSON answers are accepted too).
+     *
+     * @return list<array{domain:string, keywords:list<string>, why:?string}>
+     */
+    public function parseLines(string $text): array
+    {
+        $json = (new \App\Modules\AI\AiResponse($text, ''))->json();
+        if (is_array($json['competitors'] ?? null)) {
+            return array_values(array_filter(array_map(fn ($r) => is_array($r) ? [
+                'domain' => (string) ($r['domain'] ?? ''),
+                'keywords' => (array) ($r['keywords'] ?? []),
+                'why' => $r['why'] ?? null,
+            ] : null, $json['competitors'])));
+        }
+
+        $rows = [];
+        foreach (preg_split('/\R/', $text) as $line) {
+            $line = trim(preg_replace('/^\s*([-*•]|\d+[.)])\s*/u', '', str_replace(['**', '`'], '', $line)));
+            if (! str_contains($line, '|')) {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', $line));
+            if (self::clean($parts[0]) === '') {
+                continue;
+            }
+            $rows[] = [
+                'domain' => $parts[0],
+                'keywords' => array_values(array_filter(array_map('trim', explode(';', $parts[1] ?? '')))),
+                'why' => $parts[2] ?? null,
+            ];
+        }
+
+        return $rows;
     }
 
     /** Domains named by the grounding sources (titles are usually the site's domain). */
