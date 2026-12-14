@@ -33,7 +33,7 @@ class PlanTest extends TestCase
         $user = User::create(['name' => 'Owner', 'email' => "{$role}@example.com", 'password' => 'secret-password-1']);
         $workspace = Workspace::create(['name' => 'Graphix', 'slug' => 'graphix']);
         $workspace->users()->attach($user->id, ['role' => 'owner']);
-        $this->actingAs($user)->post('/projects', ['url' => 'parcel.lk', 'country' => 'LK', 'language' => 'en', 'max_pages' => 50]);
+        $this->actingAs($user)->post('/projects', ['url' => 'parcel.lk', 'country' => 'LK', 'language' => 'en', 'max_pages' => 50, 'suggest_competitors' => 1]);
 
         if ($role !== 'owner') {
             $workspace->users()->updateExistingPivot($user->id, ['role' => $role]);
