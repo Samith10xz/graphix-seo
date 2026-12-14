@@ -106,8 +106,10 @@ class SearchConsoleController extends Controller
     private function report(Project $project): array
     {
         $daily = GscDaily::where('project_id', $project->id)->orderBy('date')->get();
-        $last = $daily->slice(-28);
-        $prev = $daily->slice(-56, 28);
+        // Last 28 days vs the 28 before them; no overlap when Google has less than 56 days of data.
+        $n = $daily->count();
+        $last = $daily->slice(max(0, $n - 28));
+        $prev = $n > 28 ? $daily->slice(max(0, $n - 56), min(28, $n - 28)) : collect();
         $sum = fn (Collection $rows) => [
             'clicks' => (int) $rows->sum('clicks'),
             'impressions' => (int) $rows->sum('impressions'),

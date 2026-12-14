@@ -166,6 +166,23 @@ class SearchConsoleTest extends TestCase
             ->assertSee('courier service sri lanka')->assertSee('/uk/');
     }
 
+    public function test_no_comparison_when_less_than_two_periods_of_data(): void
+    {
+        $project = $this->project();
+        $this->connect($project);
+        $project->forceFill(['settings' => array_merge($project->settings, ['gsc' => ['property' => 'sc-domain:parcel.lk', 'synced_at' => now()->toIso8601String(), 'period' => ['2026-11-01', '2026-11-28']]])])->save();
+        foreach (range(1, 15) as $i) {
+            GscDaily::create(['project_id' => $project->id, 'date' => now()->subDays($i)->toDateString(), 'clicks' => 2, 'impressions' => 100, 'ctr' => 0.02, 'position' => 9]);
+        }
+
+        $this->get("/projects/{$project->id}/search-console")->assertOk()->assertSee('30')->assertDontSee('0%</span>', false);
+
+        foreach (range(30, 50) as $i) {
+            GscDaily::create(['project_id' => $project->id, 'date' => now()->subDays($i)->toDateString(), 'clicks' => 1, 'impressions' => 100, 'ctr' => 0.01, 'position' => 12]);
+        }
+        $this->get("/projects/{$project->id}/search-console")->assertOk()->assertSee('+42.9%'); // 30 clicks vs 21
+    }
+
     public function test_expired_token_is_refreshed_and_revoked_access_is_reported(): void
     {
         $project = $this->project();
