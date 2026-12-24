@@ -57,7 +57,8 @@ jobs:
           if git clone -q --depth 1 --branch release "$REPO" /tmp/branch; then :; else
             git init -q -b release /tmp/branch && git -C /tmp/branch remote add origin "$REPO"
           fi
-          rsync -a --delete --exclude .git /tmp/release/ /tmp/branch/
+          # --checksum: RELEASE is always 41 bytes, so a same-second clone made rsync skip it.
+          rsync -a --checksum --delete --exclude .git /tmp/release/ /tmp/branch/
           cd /tmp/branch
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
