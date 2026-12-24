@@ -160,7 +160,7 @@ class ExplorerController extends Controller
             'sources' => $sources,
             'anchors' => $inlinks->pluck('anchor')->filter()->countBy()->sortDesc()->take(6),
             'outlinks' => Link::where('crawl_id', $crawl->id)->where('from_hash', $page->url_hash)->count(),
-            'broken_out' => Link::where('crawl_id', $crawl->id)->where('from_hash', $page->url_hash)->where('status_code', '>=', 400)->get(['to_url', 'status_code']),
+            'broken_out' => Link::where('crawl_id', $crawl->id)->where('from_hash', $page->url_hash)->broken()->get(['to_url', 'status_code']),
         ];
     }
 }

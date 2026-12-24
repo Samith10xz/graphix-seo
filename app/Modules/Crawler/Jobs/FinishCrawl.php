@@ -37,6 +37,16 @@ class FinishCrawl implements ShouldBeUnique, ShouldQueue
         }
         $state = $crawl->state ?? [];
 
+        // Not one real page: a report with a score of 0 would be misleading, so say what went wrong.
+        if (! $crawl->pages()->whereNotBetween('status_code', [300, 399])->exists()) {
+            $ingest->fail($crawl, $state['start_problem'] ?? (($state['throttled_urls'] ?? 0) > 0
+                ? 'The website rate-limited the crawler or showed it a bot check. Allow GraphixSEOBot, or try again later'
+                : 'No pages could be read from this website'));
+            $crawl->frontier()->delete();
+
+            return;
+        }
+
         // Status of every crawled URL is known; check linked URLs that were not crawled (capped).
         $known = $crawl->pages()->pluck('status_code', 'url')->all();
         // URLs the site kept rate-limiting during the crawl: known to be unverifiable, do not re-check.

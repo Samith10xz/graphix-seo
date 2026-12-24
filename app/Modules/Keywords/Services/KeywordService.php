@@ -2,6 +2,7 @@
 
 namespace App\Modules\Keywords\Services;
 
+use App\Modules\Crawler\Analysis\Url;
 use App\Modules\Keywords\Jobs\AnalyzeKeywordUsage;
 use App\Modules\Keywords\Models\Keyword;
 use App\Modules\Keywords\Models\KeywordPageUsage;
@@ -107,5 +108,14 @@ class KeywordService
         }
 
         return rtrim($project->url, '/').'/'.ltrim($value, '/');
+    }
+
+    /**
+     * A stored target on the address the crawler uses, for matching with crawled pages: it may
+     * have been typed with the other of www/non-www or http/https.
+     */
+    public static function crawledUrl(Project $project, string $target): string
+    {
+        return Url::origin($project->url).substr($target, strlen(Url::origin($target)));
     }
 }

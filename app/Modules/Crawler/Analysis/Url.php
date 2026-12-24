@@ -28,6 +28,20 @@ final class Url
         return strtolower((string) parse_url($url, PHP_URL_HOST));
     }
 
+    /** Host without a leading "www.": the www and non-www address are the same website. */
+    public static function bareHost(string $url): string
+    {
+        return preg_replace('/^www\./', '', self::host($url));
+    }
+
+    /** scheme://host[:port] of an absolute URL. */
+    public static function origin(string $url): string
+    {
+        $p = parse_url($url);
+
+        return strtolower($p['scheme'] ?? 'https').'://'.strtolower($p['host'] ?? '').(isset($p['port']) ? ':'.$p['port'] : '');
+    }
+
     /** Resolve $ref against $base (RFC 3986, enough for crawling). */
     public static function resolve(string $base, string $ref): string
     {

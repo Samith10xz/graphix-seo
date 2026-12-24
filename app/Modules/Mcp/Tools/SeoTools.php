@@ -375,8 +375,7 @@ class SeoTools
             'linked_from' => $sources->all(),
             'inlink_anchors' => $inlinks->pluck('anchor')->filter()->countBy()->sortDesc()->take(10)->all(),
             'broken_outlinks' => Link::where('crawl_id', $crawl->id)->where('from_hash', $page->url_hash)
-                ->where(fn ($q) => $q->where('status_code', 0)->orWhere(fn ($q) => $q->where('status_code', '>=', 400)
-                    ->whereNotIn('status_code', Fetcher::UNVERIFIED_STATUSES)))
+                ->broken()
                 ->limit(100)->get(['to_url', 'status_code', 'anchor'])->toArray(),
         ];
     }

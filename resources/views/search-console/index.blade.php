@@ -8,6 +8,7 @@
     $change = function ($now, $before, bool $lowerBetter = false) {
         if ($before === null || $now === null || (float) $before == 0.0) return null;
         $pct = ($now - $before) / $before * 100;
+        if (round($pct, 1) == 0.0) return null;
         $good = $lowerBetter ? $pct < 0 : $pct > 0;
         return ['text' => ($pct > 0 ? '+' : '').round($pct, 1).'%', 'good' => $good];
     };

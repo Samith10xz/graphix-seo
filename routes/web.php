@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/projects')->name('home');
 
+// Address in the crawler's user agent: tells site owners what visited them and how to block it.
+Route::view('/bot', 'bot')->name('bot');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:20,1');

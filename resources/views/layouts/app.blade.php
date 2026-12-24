@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{{ isset($title) ? $title.' · ' : '' }}Graphix SEO</title>
+<link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ @filemtime(public_path('css/app.css')) }}">
@@ -13,6 +14,8 @@
 <div class="app">
 <nav class="side" aria-label="Main">
     <a class="brand" href="{{ route('projects.index') }}"><span class="logo">G</span>Graphix SEO</a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="side-links">Menu</button>
+    <div class="side-links" id="side-links">
     <a class="nav {{ request()->routeIs('projects.index') ? 'on' : '' }}" href="{{ route('projects.index') }}">+ New project</a>
 
     @isset($project)
@@ -45,7 +48,13 @@
             <button class="nav" type="submit">Sign out</button>
         </form>
     </div>
+    </div>
 </nav>
+<script>
+document.querySelector('.menu-btn').addEventListener('click', function () {
+    this.setAttribute('aria-expanded', this.closest('.side').classList.toggle('open'));
+});
+</script>
 <main class="main">
     @if (session('status'))
         <div class="alert ok" role="status">{{ session('status') }}</div>
