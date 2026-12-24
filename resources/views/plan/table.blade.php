@@ -36,7 +36,9 @@
     <div class="alert warn" role="status">{{ $data['notice'] }}</div>
 @endif
 
-@includeIf('plan.extra.'.$step->key)
+@if ($step->key !== 'kpi_tracker')
+    @includeIf('plan.extra.'.$step->key)
+@endif
 
 @if ($total > 0)
 <section class="card" style="padding:0">
@@ -68,7 +70,7 @@
             @if ($decide && $canEdit)<th><span class="sr">Select</span></th>@endif
             @foreach ($columns as $c)<th>{{ $c[0] }}</th>@endforeach
             @if ($decide)<th>Decision</th>@endif
-            @if ($editable && $canEdit)<th><span class="sr">Edit</span></th>@endif
+            @if ($editable && $canEdit)<th class="act"><span class="sr">Edit</span></th>@endif
         </tr></thead>
         <tbody>
         @forelse ($rows as $row)
@@ -76,7 +78,7 @@
                 @if ($decide && $canEdit)<td><input type="checkbox" form="bulk" name="rows[]" value="{{ $row->id }}" aria-label="Select row {{ $loop->iteration }}" class="rowbox"></td>@endif
                 @foreach ($columns as $key => $c)
                     @php $v = $row->value($key); $o = $c[2] ?? []; @endphp
-                    <td @class(['wrap' => in_array($c[1], ['text', 'long'], true), 'long' => $c[1] === 'long'])>
+                    <td @class(['wrap' => in_array($c[1], ['text', 'long'], true) && mb_strlen((string) $v) > 24, 'long' => $c[1] === 'long' && filled($v)])>
                         @if ($v === null || $v === '')
                             <span class="muted">—</span>
                         @elseif ($c[1] === 'url')
@@ -90,7 +92,9 @@
                             <button class="linkbtn copy" type="button" data-copy="{{ $v }}">Copy</button>
                         @elseif ($c[1] === 'long' && mb_strlen($v) > 180)
                             <details class="more"><summary>{{ Str::limit($v, 140) }}</summary><div>{{ $v }}</div></details>
-                        @else{{ $v }}@endif
+                        @else
+                            <span class="lines">{{ $v }}</span>
+                        @endif
                         @if (array_key_exists($key, $row->edits ?? []))<span class="muted xs" title="Collected: {{ $row->data[$key] ?? 'nothing' }}"> (edited)</span>@endif
                     </td>
                 @endforeach
@@ -101,7 +105,7 @@
                 </td>
                 @endif
                 @if ($editable && $canEdit)
-                <td>
+                <td class="act">
                     <details class="edit"><summary class="linkbtn">Edit</summary>
                         <form method="post" action="{{ route('plan.rows.edit', [$project, $step->key, $row->id]) }}">
                             @csrf @method('patch')
@@ -134,10 +138,14 @@
 @elseif ($step->status === 'generating')
     <section class="card"><div class="empty">Collecting data…</div></section>
 @elseif (empty($data['needs']))
-    <section class="card"><div class="empty">Nothing to do here.</div></section>
+    <section class="card"><div class="empty">{{ empty($data['generated_at']) ? 'No data yet. Press Refresh data to collect it.' : 'Nothing to do here.' }}</div></section>
 @endif
 
-@include('plan._notes', ['noteRows' => 5])
+@if ($step->key === 'kpi_tracker')
+    @include('plan.extra.kpi_tracker')
+@endif
+
+<div class="row-wrap">@include('plan._notes', ['noteRows' => 5])</div>
 @endif
 @endsection
 

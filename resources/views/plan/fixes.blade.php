@@ -29,7 +29,8 @@
             <div class="what">
                 <div><strong>{{ $task->title }}</strong> <span class="pill {{ $label[$task->status][1] }}">{{ $label[$task->status][0] }}</span>@if ($task->isOverdue()) <span class="pill warn">Overdue</span>@endif</div>
                 @if ($task->url)<a class="url" href="{{ preg_match('#^https?://#i', $task->url) ? $task->url : '#' }}" target="_blank" rel="noopener nofollow">{{ Ui::path($task->url) }}</a>@endif
-                @if ($task->detail)<details class="more small"><summary>{{ Str::limit($task->detail, 140) }}</summary>@if (mb_strlen($task->detail) > 140)<div>{{ $task->detail }}</div>@endif</details>@endif
+                @if (mb_strlen((string) $task->detail) > 140)<details class="more small"><summary>{{ Str::limit($task->detail, 140) }}</summary><div>{{ $task->detail }}</div></details>
+                @elseif ($task->detail)<div class="small" style="white-space:pre-line;overflow-wrap:anywhere">{{ $task->detail }}</div>@endif
                 <div class="muted xs">From {{ $stepNames[$task->step_key] ?? 'the plan' }} · {{ $task->check ? 'checked by the next crawl' : 'checked by hand' }}</div>
             </div>
             @if ($canManage)
@@ -57,5 +58,5 @@
     @include('partials.pager', ['pages' => $tasks, 'what' => 'fixes'])
 </section>
 
-@include('plan._notes', ['noteRows' => 5])
+<div class="row-wrap">@include('plan._notes', ['noteRows' => 5])</div>
 @endsection

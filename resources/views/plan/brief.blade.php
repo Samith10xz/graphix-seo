@@ -56,6 +56,6 @@
     </section>
 </aside>
 </div>
-@include('plan._notes', ['noteRows' => 5])
+<div class="row-wrap">@include('plan._notes', ['noteRows' => 5])</div>
 @endif
 @endsection

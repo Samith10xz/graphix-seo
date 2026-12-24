@@ -517,6 +517,7 @@ class PlanStepsTest extends TestCase
 
         $this->assertSame(7, app(PlanService::class)->sync($project));
         $this->assertSame(0, app(PlanService::class)->sync($project));
+        $this->assertNotSame('locked', $project->steps()->where('key', 'kpi_tracker')->value('status'));
         $this->assertSame(array_column(config('seo_plan.steps'), 'key'), $project->steps()->pluck('key')->all());
         $this->assertSame(0, $project->steps()->whereIn('key', $new)->where('enabled', true)->count());
         $this->get("/projects/{$project->id}/plan")->assertRedirect("/projects/{$project->id}/plan/content_brief");

@@ -131,7 +131,9 @@ class PlanController extends Controller
         abort_unless($project->steps()->whereIn('key', $keys)->exists(), 422);
         $this->plan->choose($project, $keys);
 
-        return redirect()->route('plan.index', $project)->with('status', 'Plan steps saved.');
+        $steps = $this->steps($project);
+
+        return redirect()->route('plan.show', [$project, (ProjectStep::current($steps) ?? $steps->last())->key])->with('status', 'Plan steps saved.');
     }
 
     /** Collect the step's data again. */

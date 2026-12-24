@@ -58,6 +58,7 @@ class PlanService
             }
             $after = (int) $project->steps()->where('key', $def['key'])->value('position');
         }
+        $this->openUngated($project); // a tracker that was still waiting for its turn
 
         return $added;
     }

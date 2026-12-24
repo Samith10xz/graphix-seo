@@ -58,6 +58,8 @@ cost per client is visible.
 | `workspaces`, `workspace_user` | Agencies/clients and member roles |
 | `projects` | Website, country, language, niche, settings |
 | `project_steps` | The plan per project: key, position, enabled, status, data, approval |
+| `step_rows` | One line of a table step: collected data, the team's edits, approved or dismissed |
+| `fix_tasks` | Approved fixes: owner, due date, status, and the check the next crawl runs |
 | `competitors` | Competitor domains + metrics |
 | `crawls` | One crawl run: status, counts, scores |
 | `pages` | One row per URL per crawl |
@@ -67,6 +69,16 @@ cost per client is visible.
 | `keyword_page_usage` | Placement checks + score per keyword × page |
 | `rank_checks` | Keyword position history |
 | `ai_requests` | AI usage log |
+
+## Table steps and the Fix Tracker
+
+Steps that extend `TableStepHandler` only say what to collect (`build()`), how to show it
+(`columns()`) and which fix an approved row stands for (`task()`). Screens, edits, approval,
+CSV export and background jobs are shared. Rows keep the team's edits and decisions on refresh.
+
+After each crawl `UpdatePlanAfterCrawl` refreshes the open steps and compares every fix with the
+new crawl: fixed ones become `verified`, ones still found become `reopened`. Steps that cost money or
+time per run (Page Speed, AI Search Visibility) refresh only when someone presses the button.
 
 ## Adding a plan step
 

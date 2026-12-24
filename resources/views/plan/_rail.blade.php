@@ -16,6 +16,12 @@
         </a>
     @endforeach
 </nav>
+<script>
+(function () { // bring the open step into view: the strip is wider than the screen
+    const strip = document.querySelector('.steps'), now = strip.querySelector('[aria-current]');
+    if (now) strip.scrollLeft = now.offsetLeft - strip.offsetLeft - (strip.clientWidth - now.clientWidth) / 2;
+})();
+</script>
 
 <section class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
     <div style="min-width:0">
