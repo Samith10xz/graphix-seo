@@ -59,6 +59,34 @@ class DataForSeoClient implements KeywordDataProvider
         return $out;
     }
 
+    /** Google AI Mode's answer to a question. @return array{0:string, 1:list<string>} text, domains it used */
+    public function aiMode(string $question, string $country, string $language): array
+    {
+        $result = $this->post('serp/google/ai_mode/live/advanced', [[
+            'keyword' => $question,
+            'location_code' => $this->location($country),
+            'language_code' => $language,
+        ]]);
+        $answer = collect($result['items'] ?? [])->firstWhere('type', 'ai_overview') ?? [];
+
+        return [(string) ($answer['markdown'] ?? ''), array_values(array_filter(array_column($answer['references'] ?? [], 'domain')))];
+    }
+
+    /** ChatGPT's answer to a question, with web search on. @return array{0:string, 1:list<string>} text, domains it used */
+    public function chatGpt(string $question, string $country): array
+    {
+        $result = $this->post('ai_optimization/chat_gpt/llm_responses/live', [[
+            'user_prompt' => $question,
+            'model_name' => config('services.dataforseo.chatgpt_model'),
+            'web_search' => true,
+            'web_search_country_iso_code' => strtoupper($country),
+        ]]);
+        $sections = collect($result['items'] ?? [])->where('type', 'message')->flatMap(fn ($i) => $i['sections'] ?? []);
+        $urls = $sections->flatMap(fn ($s) => $s['annotations'] ?? [])->pluck('url')->filter();
+
+        return [$sections->pluck('text')->implode("\n"), $urls->map(fn ($u) => (string) parse_url($u, PHP_URL_HOST))->unique()->values()->all()];
+    }
+
     private function location(string $country): int
     {
         return self::LOCATIONS[strtoupper($country)]

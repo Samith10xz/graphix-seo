@@ -7,6 +7,7 @@ use App\Modules\Plan\Http\PlanController;
 use App\Modules\Keywords\Http\KeywordController;
 use App\Modules\Mcp\Http\OAuthController;
 use App\Modules\Plan\Http\StepController;
+use App\Modules\Plan\Http\StepWorkController;
 use App\Modules\Projects\Http\ProjectController;
 use App\Modules\SearchConsole\Http\GoogleAuthController;
 use App\Modules\SearchConsole\Http\SearchConsoleController;
@@ -49,6 +50,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');
     Route::post('/projects/{project}/plan/{key}/notes', [PlanController::class, 'notes'])->name('plan.notes');
     Route::post('/projects/{project}/plan/{key}/refresh', [PlanController::class, 'refresh'])->middleware('throttle:6,1')->name('plan.refresh');
+    Route::post('/projects/{project}/plan/{key}/open', [PlanController::class, 'open'])->name('plan.open');
+    Route::post('/projects/{project}/plan-steps', [PlanController::class, 'choose'])->name('plan.choose');
+    Route::post('/projects/{project}/plan/{key}/rows', [StepWorkController::class, 'decide'])->name('plan.rows');
+    Route::patch('/projects/{project}/plan/{key}/rows/{row}', [StepWorkController::class, 'edit'])->whereNumber('row')->name('plan.rows.edit');
+    Route::get('/projects/{project}/plan/{key}/export', [StepWorkController::class, 'export'])->name('plan.export');
+    Route::post('/projects/{project}/client-brief', [StepWorkController::class, 'brief'])->name('plan.brief');
+    Route::post('/projects/{project}/client-brief/suggest', [StepWorkController::class, 'suggestBrief'])->middleware('throttle:6,1')->name('plan.brief.suggest');
+    Route::post('/projects/{project}/ai-questions', [StepWorkController::class, 'questions'])->name('plan.questions');
+    Route::patch('/projects/{project}/fixes/{task}', [StepWorkController::class, 'fix'])->whereNumber('task')->name('plan.fix');
 
     Route::post('/projects/{project}/competitors', [CompetitorController::class, 'store'])->name('competitors.store');
     Route::patch('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'update'])->name('competitors.update');

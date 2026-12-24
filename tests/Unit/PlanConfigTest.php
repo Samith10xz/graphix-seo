@@ -28,8 +28,8 @@ class PlanConfigTest extends TestCase
         }
     }
 
-    public function test_plan_starts_with_competitor_analysis(): void
+    public function test_plan_starts_with_the_client_brief(): void
     {
-        $this->assertSame('competitor_analysis', $this->steps()[0]['key']);
+        $this->assertSame('client_brief', $this->steps()[0]['key']);
     }
 }

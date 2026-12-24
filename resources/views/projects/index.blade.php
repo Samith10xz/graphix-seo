@@ -83,7 +83,7 @@
     <div class="step"><span class="num">1</span><div><div style="font-weight:600">Crawl your site</div><div class="muted small" style="margin-top:2px">Every page, link and image checked, like Screaming Frog.</div></div></div>
     <div class="step"><span class="num">2</span><div><div style="font-weight:600">See the results visually</div><div class="muted small" style="margin-top:2px">Scores, charts and a plain-English issue list with fixes.</div></div></div>
     <div class="step"><span class="num">3</span><div><div style="font-weight:600">Track your keywords</div><div class="muted small" style="margin-top:2px">Add your keyword map and see where each page uses them.</div></div></div>
-    <div class="step"><span class="num">4</span><div><div style="font-weight:600">Follow the SEO plan</div><div class="muted small" style="margin-top:2px">{{ count(config('seo_plan.steps')) }} steps, one at a time, starting with Competitor Analysis.</div></div></div>
+    <div class="step"><span class="num">4</span><div><div style="font-weight:600">Follow the SEO plan</div><div class="muted small" style="margin-top:2px">{{ count(config('seo_plan.steps')) }} steps, one at a time, starting with the Client Brief.</div></div></div>
 </aside>
 </div>
 
@@ -99,7 +99,7 @@
             @foreach ($projects as $p)
                 @php
                     $c = $p->latestCrawl;
-                    $current = $p->steps->first(fn ($s) => $s->status !== 'approved');
+                    $current = \App\Modules\Plan\Models\ProjectStep::current($p->steps);
                     $currentIndex = $current ? $p->steps->search(fn ($s) => $s->id === $current->id) + 1 : null;
                 @endphp
                 <tr>

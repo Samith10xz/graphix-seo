@@ -8,10 +8,12 @@ use App\Modules\Crawler\Models\Page;
 use App\Modules\Keywords\Models\KeywordPageUsage;
 use App\Modules\Keywords\Services\KeywordService;
 use App\Modules\Keywords\Services\KeywordUsageAnalyzer;
+use App\Modules\Plan\Jobs\UpdatePlanAfterCrawl;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Throwable;
 
 /**
  * After a crawl: score every tracked keyword on every indexable HTML page.
@@ -34,6 +36,8 @@ class AnalyzeKeywordUsage implements ShouldQueue
         $crawl = Crawl::with('project.keywords')->findOrFail($this->crawlId);
         $keywords = $crawl->project->keywords;
         if ($keywords->isEmpty()) {
+            UpdatePlanAfterCrawl::dispatch($crawl->id);
+
             return;
         }
 
@@ -42,7 +46,7 @@ class AnalyzeKeywordUsage implements ShouldQueue
             ->mapWithKeys(fn ($k) => [$k->id => Page::hashUrl(KeywordService::crawledUrl($crawl->project, $k->target_url))]);
         $started = microtime(true);
 
-        $crawl->pages()
+        $finished = $crawl->pages()
             ->where('id', '>', $this->afterPageId)
             ->where('indexable', true)
             ->where('status_code', 200)
@@ -85,5 +89,14 @@ class AnalyzeKeywordUsage implements ShouldQueue
                     return false;
                 }
             });
+
+        if ($finished) {
+            UpdatePlanAfterCrawl::dispatch($crawl->id);
+        }
+    }
+
+    public function failed(Throwable $e): void
+    {
+        UpdatePlanAfterCrawl::dispatch($this->crawlId); // the other steps do not depend on keywords
     }
 }

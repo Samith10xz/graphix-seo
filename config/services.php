@@ -15,6 +15,8 @@ return [
         'base_url' => 'https://api.dataforseo.com/v3',
         // cache results this many days so repeat lookups cost nothing
         'cache_days' => 7,
+        // model asked for the AI Search Visibility step
+        'chatgpt_model' => env('DATAFORSEO_CHATGPT_MODEL', 'gpt-4.1-mini'),
     ],
 
     // Google sign-in for Search Console (OAuth client from Google Cloud Console → APIs & Services → Credentials).

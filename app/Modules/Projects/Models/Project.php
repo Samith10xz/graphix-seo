@@ -6,6 +6,7 @@ use App\Models\Workspace;
 use App\Modules\Competitors\Models\Competitor;
 use App\Modules\Crawler\Models\Crawl;
 use App\Modules\Keywords\Models\Keyword;
+use App\Modules\Plan\Models\FixTask;
 use App\Modules\Plan\Models\ProjectStep;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,6 +53,11 @@ class Project extends Model
     public function keywords(): HasMany
     {
         return $this->hasMany(Keyword::class);
+    }
+
+    public function fixTasks(): HasMany
+    {
+        return $this->hasMany(FixTask::class);
     }
 
     public function setting(string $key, mixed $default = null): mixed

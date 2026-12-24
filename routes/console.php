@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Plan\Jobs\GenerateStep;
+use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Plan\Services\PlanService;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Support\Facades\Artisan;
@@ -68,3 +70,10 @@ Schedule::call(function () {
         ->filter(fn (Project $p) => filled($p->setting('gsc.property')))
         ->each(fn (Project $p) => \App\Modules\SearchConsole\Jobs\SyncSearchConsole::dispatch($p->id));
 })->dailyAt('04:15')->name('gsc:sync-all');
+
+// KPI Tracker: take in the day's Search Console numbers.
+Schedule::call(function () {
+    ProjectStep::where('key', 'kpi_tracker')->where('enabled', true)
+        ->whereIn('status', [ProjectStep::READY, ProjectStep::REVIEW, ProjectStep::APPROVED])->pluck('id')
+        ->each(fn (int $id) => GenerateStep::dispatch($id));
+})->dailyAt('05:15')->name('plan:kpi');

@@ -52,17 +52,23 @@ class PlanTest extends TestCase
         ]);
     }
 
-    public function test_new_project_opens_competitor_step_first(): void
+    public function test_new_project_opens_the_brief_and_the_first_step(): void
     {
         $project = $this->project();
         $steps = $project->steps()->get();
 
         $this->assertCount(count(config('seo_plan.steps')), $steps);
-        $this->assertSame('generating', $steps->first()->status);
-        $this->assertSame('locked', $steps->get(1)->status);
+        $status = $steps->pluck('status', 'key');
+        $this->assertSame('client_brief', $steps->first()->key);
+        $this->assertSame('review', $status['client_brief']);
+        $this->assertSame('generating', $status['competitor_analysis']);
+        $this->assertSame('review', $status['fix_tracker']);
+        $this->assertSame('generating', $status['kpi_tracker']);
+        $this->assertSame('locked', $status['keyword_research']);
+        $this->assertSame(4, $steps->where('status', '!=', 'locked')->count());
         Queue::assertPushed(DiscoverCompetitors::class);
 
-        $this->get("/projects/{$project->id}/plan")->assertRedirect("/projects/{$project->id}/plan/competitor_analysis");
+        $this->get("/projects/{$project->id}/plan")->assertRedirect("/projects/{$project->id}/plan/client_brief");
         $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertOk()
             ->assertSee('Competitor Analysis')->assertSee('Collecting data')->assertSee('SEO Plan');
         $this->get("/projects/{$project->id}/plan/keyword_research")->assertOk()->assertSee('This step is locked');
@@ -80,7 +86,7 @@ class PlanTest extends TestCase
         $ai = $this->createMock(AiManager::class);
         $ai->method('run')->willThrowException(new RuntimeException('no AI key in tests'));
 
-        $step = $project->steps()->firstOrFail();
+        $step = $project->steps()->where('key', 'competitor_analysis')->firstOrFail();
         (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class));
 
         $step->refresh();
@@ -144,7 +150,7 @@ class PlanTest extends TestCase
         $ai = $this->createMock(AiManager::class);
         $ai->method('run')->willThrowException(new RuntimeException('no AI summary in this test'));
 
-        $step = $project->steps()->firstOrFail();
+        $step = $project->steps()->where('key', 'competitor_analysis')->firstOrFail();
         (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
 
         // Only the site Google actually returned is kept: no social network, no own site, nothing from memory.
@@ -165,7 +171,7 @@ class PlanTest extends TestCase
     public function test_notice_says_why_gemini_backup_did_not_run(): void
     {
         $project = $this->project();
-        $step = $project->steps()->firstOrFail();
+        $step = $project->steps()->where('key', 'competitor_analysis')->firstOrFail();
         $data = $this->createMock(KeywordDataProvider::class);
         $data->method('competitors')->willThrowException(new RuntimeException('DataForSEO login is not set'));
         $ai = $this->createMock(AiManager::class);
@@ -227,7 +233,7 @@ class PlanTest extends TestCase
     public function test_approve_unlocks_next_step_and_reopen_works(): void
     {
         $project = $this->project();
-        $step = $project->steps()->firstOrFail();
+        $step = $project->steps()->where('key', 'competitor_analysis')->firstOrFail();
         $step->update(['status' => ProjectStep::REVIEW]);
 
         // Needs at least one included competitor.
@@ -252,17 +258,17 @@ class PlanTest extends TestCase
     public function test_refresh_restarts_generation(): void
     {
         $project = $this->project();
-        $project->steps()->firstOrFail()->update(['status' => ProjectStep::REVIEW]);
+        $project->steps()->where('key', 'competitor_analysis')->firstOrFail()->update(['status' => ProjectStep::REVIEW]);
 
         $this->post("/projects/{$project->id}/plan/competitor_analysis/refresh")->assertRedirect();
-        $this->assertSame('generating', $project->steps()->firstOrFail()->status);
+        $this->assertSame('generating', $project->steps()->where('key', 'competitor_analysis')->firstOrFail()->status);
         Queue::assertPushed(DiscoverCompetitors::class, 2);
     }
 
     public function test_members_can_view_but_not_change_the_plan(): void
     {
         $project = $this->project('member');
-        $project->steps()->firstOrFail()->update(['status' => ProjectStep::REVIEW]);
+        $project->steps()->where('key', 'competitor_analysis')->firstOrFail()->update(['status' => ProjectStep::REVIEW]);
 
         $this->get("/projects/{$project->id}/plan/competitor_analysis")->assertOk()->assertDontSee('Approve step');
         $this->post("/projects/{$project->id}/plan/competitor_analysis/approve")->assertForbidden();

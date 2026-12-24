@@ -73,7 +73,7 @@
 
 @php
     $steps = $project->steps;
-    $currentStep = $steps->first(fn ($s) => $s->status !== 'approved');
+    $currentStep = \App\Modules\Plan\Models\ProjectStep::current($steps);
 @endphp
 @if ($steps->isNotEmpty())
 <section class="card">

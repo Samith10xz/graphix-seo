@@ -5,17 +5,22 @@ namespace App\Modules\Plan\Services;
 use App\Contracts\PlanStepHandler;
 use App\Models\User;
 use App\Modules\Plan\Handlers\ManualStepHandler;
+use App\Modules\Plan\Handlers\TableStepHandler;
 use App\Modules\Plan\Models\ProjectStep;
+use App\Modules\Plan\Models\StepRow;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
  * Runs the step-by-step SEO plan: only the first unapproved enabled step is open;
- * approving it unlocks the next one and starts its auto-generation.
+ * approving it unlocks the next one and starts its auto-generation. The brief and the trackers
+ * ("ungated") are open from the start, and the team can open any step early.
  */
 class PlanService
 {
+    public function __construct(private StepRows $rows) {}
+
     /** Copy the default steps from config into a new project. */
     public function initialize(Project $project): void
     {
@@ -26,22 +31,32 @@ class PlanService
             );
         }
 
+        $this->openUngated($project);
         $this->openNext($project);
     }
 
-    /** Add steps that were added to config after the project was created (disabled, so clients opt in). */
+    /**
+     * Add steps that were added to config after the project was created. They go to their place in
+     * the plan, switched off, so the team opts in per client.
+     */
     public function sync(Project $project): int
     {
         $existing = $project->steps()->pluck('key')->all();
-        $max = (int) $project->steps()->max('position');
+        if ($existing === []) {
+            return 0; // the plan is created on first use, with every step
+        }
         $added = 0;
+        $after = 0;
 
         foreach (config('seo_plan.steps') as $def) {
             if (! in_array($def['key'], $existing, true)) {
-                $max += 10;
-                $project->steps()->create(['key' => $def['key'], 'name' => $def['name'], 'position' => $max, 'enabled' => false, 'status' => ProjectStep::LOCKED]);
+                DB::transaction(function () use ($project, $def, $after) {
+                    $project->steps()->reorder()->where('position', '>', $after)->increment('position', 10);
+                    $project->steps()->create(['key' => $def['key'], 'name' => $def['name'], 'position' => $after + 10, 'enabled' => false, 'status' => ProjectStep::LOCKED]);
+                });
                 $added++;
             }
+            $after = (int) $project->steps()->where('key', $def['key'])->value('position');
         }
 
         return $added;
@@ -74,7 +89,14 @@ class PlanService
             return $problems;
         }
 
-        $step->update(['status' => ProjectStep::APPROVED, 'approved_by' => $user->id, 'approved_at' => now()]);
+        $handler = $this->handlerFor($step);
+        DB::transaction(function () use ($step, $user, $handler) {
+            if ($handler instanceof TableStepHandler && $handler::DECIDE) {
+                // Rows no one dismissed count as approved, and become tasks in the Fix Tracker.
+                $this->rows->decide($step, $handler, StepRow::APPROVED);
+            }
+            $step->update(['status' => ProjectStep::APPROVED, 'approved_by' => $user->id, 'approved_at' => now()]);
+        });
         $this->openNext($step->project);
 
         return [];
@@ -86,19 +108,50 @@ class PlanService
         $step->update(['status' => ProjectStep::REVIEW, 'approved_by' => null, 'approved_at' => null]);
     }
 
+    /** Start a locked step before its turn. */
+    public function open(ProjectStep $step): void
+    {
+        if ($step->status === ProjectStep::LOCKED) {
+            $step->update(['status' => ProjectStep::READY]);
+            $this->handlerFor($step)->generate($step);
+        }
+    }
+
+    /**
+     * Show exactly these steps in the plan and hide the others. Hidden steps keep their work.
+     *
+     * @param  list<string>  $keys
+     */
+    public function choose(Project $project, array $keys): void
+    {
+        DB::transaction(function () use ($project, $keys) {
+            foreach ($project->steps()->get() as $step) {
+                $step->update(['enabled' => in_array($step->key, $keys, true)]);
+            }
+        });
+        $this->openUngated($project);
+        $this->openNext($project);
+    }
+
+    private function openUngated(Project $project): void
+    {
+        $project->steps()->where('enabled', true)->get()
+            ->filter(fn (ProjectStep $s) => $s->isUngated())
+            ->each(fn (ProjectStep $s) => $this->open($s));
+    }
+
     /** Unlock the first enabled step that is still locked, if all before it are approved. */
     public function openNext(Project $project): ?ProjectStep
     {
         foreach ($project->steps()->where('enabled', true)->get() as $step) {
-            if ($step->isApproved()) {
+            if ($step->isApproved() || $step->isUngated()) {
                 continue;
             }
             if ($step->status !== ProjectStep::LOCKED) {
                 return null; // a step is already open
             }
 
-            $step->update(['status' => ProjectStep::READY]);
-            $this->handlerFor($step)->generate($step);
+            $this->open($step);
 
             return $step;
         }
