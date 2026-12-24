@@ -21,7 +21,7 @@
     </div>
 </section>
 @elseif ($crawl && $crawl->status === 'failed')
-<div class="alert crit">The last crawl failed: {{ $crawl->error ?: 'unknown error' }}. Check the site is reachable, then re-crawl.</div>
+<div class="alert crit">The last crawl failed: {{ rtrim($crawl->error ?: 'unknown error', '.') }}. Once that is sorted, press Re-crawl.</div>
 @endif
 
 @if (! $shown || ($shown->status !== 'done' && $progress['pages_crawled'] === 0))

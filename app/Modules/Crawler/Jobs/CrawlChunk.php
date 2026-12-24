@@ -39,8 +39,12 @@ class CrawlChunk implements ShouldQueue
 
         $maxPages = min($crawl->max_pages, (int) config('crawler.max_pages', 1000));
         $state = $crawl->state ?? [];
-        $robots = new RobotsTxt($state['robots_txt'] ?? null);
+        $robots = new RobotsTxt($crawl->project->setting('respect_robots', true) ? ($state['robots_txt'] ?? null) : null);
         $ua = (string) config('crawler.user_agent');
+
+        // Chunks of one crawl never overlap, so a row still marked "fetching" was claimed by a run
+        // that was killed or failed. Take it again; otherwise its pages would silently go missing.
+        $crawl->frontier()->where('status', 'fetching')->update(['status' => 'pending']);
 
         $remaining = $maxPages - $crawl->pages()->count();
         $batch = $crawl->frontier()->where('status', 'pending')
@@ -58,6 +62,9 @@ class CrawlChunk implements ShouldQueue
 
         $allowed = $batch->filter(fn ($row) => $robots->allows($ua, $row->url));
         $crawl->frontier()->whereIn('id', $batch->diff($allowed)->pluck('id'))->update(['status' => 'skipped']);
+        if ($batch->diff($allowed)->contains('depth', 0)) {
+            $state['start_problem'] = 'robots.txt does not allow GraphixSEOBot to open the start page. Allow it there, or turn off "Respect robots.txt" for a site you manage';
+        }
 
         $fetched = $fetcher->many($allowed->pluck('url')->all());
         $pages = [];
@@ -70,6 +77,10 @@ class CrawlChunk implements ShouldQueue
         foreach ($allowed as $row) {
             $r = $fetched[$row->url];
             if ($r['error'] !== null) {
+                if ($row->depth === 0) {
+                    $state['start_problem'] = 'The website could not be reached ('.mb_substr($r['error'], 0, 300).')';
+                }
+
                 continue; // unreachable: reported later through link checks
             }
 
@@ -91,7 +102,13 @@ class CrawlChunk implements ShouldQueue
             }
 
             $final = Url::clean($r['final_url'] ?: $row->url);
-            if ($r['redirect_status'] !== null && $final !== $row->url) {
+            // /about → /about/ is one page to us (same url_hash), so audit it now and note the redirect.
+            $slashRedirect = $r['redirect_status'] !== null && $final !== $row->url
+                && Page::hashUrl($final) === Page::hashUrl($row->url);
+            if ($r['redirect_status'] !== null && $final !== $row->url && ! $slashRedirect) {
+                if ($row->depth === 0) {
+                    $state = $this->followStartRedirect($crawl, $state, $final);
+                }
                 $pages[] = $this->redirectPage($row->url, $r['redirect_status'], $final, $row->depth, $r['ms']);
                 if ($this->crawlable($final, $state['host'])) {
                     $newLinks[$final] = $row->depth;
@@ -102,11 +119,18 @@ class CrawlChunk implements ShouldQueue
 
             $contentType = strtolower(implode(',', (array) (array_change_key_case($r['headers'])['content-type'] ?? [])));
             if (! str_contains($contentType, 'text/html')) {
+                if ($row->depth === 0) {
+                    $state['start_problem'] = 'The start address does not return a web page (it sent "'.mb_substr($contentType, 0, 80).'")';
+                }
+
                 continue;
             }
 
-            $page = $analyzer->analyze($row->url, $r['status'], $r['headers'], $r['body'], $r['ms']);
+            $page = $analyzer->analyze($slashRedirect ? $final : $row->url, $r['status'], $r['headers'], $r['body'], $r['ms']);
             $page['depth'] = $row->depth;
+            if ($slashRedirect) {
+                $page['issues'][] = $this->redirectIssue($r['redirect_status'], $final);
+            }
             $pages[] = $page;
 
             foreach ($page['internal_links'] as $link) {
@@ -180,8 +204,33 @@ class CrawlChunk implements ShouldQueue
             'indexable' => false, 'title' => null, 'description' => null, 'canonical' => null, 'h1' => [], 'headings' => [],
             'word_count' => 0, 'images' => [], 'links' => [], 'internal_links' => [], 'external_links' => [],
             'schema_types' => [], 'ai_signals' => [], 'scores' => ['seo' => null, 'ai' => null],
-            'issues' => [['area' => 'seo', 'severity' => 'notice', 'code' => 'redirect',
-                'message' => "Redirects ({$status}) to {$target}. Update internal links to point to the final URL."]],
+            'issues' => [$this->redirectIssue($status, $target)],
         ];
+    }
+
+    private function redirectIssue(int $status, string $target): array
+    {
+        return ['area' => 'seo', 'severity' => 'notice', 'code' => 'redirect',
+            'message' => "Redirects ({$status}) to {$target}. Update internal links to point to the final URL."];
+    }
+
+    /**
+     * The start page redirected. Between http/https or www/non-www it is the same website, so the
+     * crawl (and the project's address) moves there. Another website is not crawled, only named.
+     */
+    private function followStartRedirect(Crawl $crawl, array $state, string $final): array
+    {
+        if (Url::bareHost($final) !== preg_replace('/^www\./', '', $state['host'])) {
+            $state['start_problem'] = 'This address redirects to another website, '.Url::origin($final).'. Create a project with that address instead';
+
+            return $state;
+        }
+
+        $state['host'] = Url::host($final);
+        $project = $crawl->project;
+        $path = substr(Url::clean($project->url), strlen(Url::origin($project->url)));
+        $project->update(['url' => Url::origin($final).$path]);
+
+        return $state;
     }
 }

@@ -13,6 +13,7 @@ use App\Modules\SearchConsole\Models\GscQuery;
 use App\Modules\SearchConsole\Services\SearchConsoleClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -107,8 +108,11 @@ class SearchConsoleController extends Controller
     {
         $daily = GscDaily::where('project_id', $project->id)->orderBy('date')->get();
         // Last 28 days vs the 28 days before them, by date (gaps in Google's data do not shift the windows).
-        $cut = now()->subDays(28)->toDateString();
-        $from = now()->subDays(56)->toDateString();
+        // Google is usually 1–3 days behind, so count back from its newest day; otherwise the current
+        // period has fewer days than the one before and steady traffic looks like a drop.
+        $newest = max((string) ($daily->last()?->date ?? ''), now()->subDays(4)->toDateString());
+        $cut = Carbon::parse($newest)->subDays(28)->toDateString();
+        $from = Carbon::parse($newest)->subDays(56)->toDateString();
         $last = $daily->filter(fn ($d) => (string) $d->date > $cut);
         $prev = $daily->filter(fn ($d) => (string) $d->date > $from && (string) $d->date <= $cut);
         $sum = fn (Collection $rows) => [

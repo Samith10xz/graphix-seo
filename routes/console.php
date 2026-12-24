@@ -19,10 +19,15 @@ Artisan::command('plan:sync', function (PlanService $plan) {
 | if missing and run migrations once per new commit. Cheap no-op when nothing changed.
 */
 Artisan::command('app:post-deploy {--force}', function () {
-    $head = trim((string) @file_get_contents(base_path('.git/HEAD')));
-    $commit = str_starts_with($head, 'ref: ')
-        ? trim((string) @file_get_contents(base_path('.git/'.substr($head, 5))))
-        : $head;
+    // The release build writes its commit to RELEASE. The .git lookup is for deploys straight from
+    // main; it finds nothing once git packs its refs, which made this run in full every minute.
+    $commit = trim((string) @file_get_contents(base_path('RELEASE')));
+    if ($commit === '') {
+        $head = trim((string) @file_get_contents(base_path('.git/HEAD')));
+        $commit = str_starts_with($head, 'ref: ')
+            ? trim((string) @file_get_contents(base_path('.git/'.substr($head, 5))))
+            : $head;
+    }
     $marker = storage_path('app/deployed_commit');
 
     if (! $this->option('force') && $commit !== '' && trim((string) @file_get_contents($marker)) === $commit) {
@@ -33,7 +38,10 @@ Artisan::command('app:post-deploy {--force}', function () {
         $this->call('key:generate', ['--force' => true]);
     }
     $this->call('migrate', ['--force' => true]);
-    $this->call('optimize:clear');
+    // Not optimize:clear: that also empties the cache table, which holds paid DataForSEO results and job locks.
+    foreach (['config:clear', 'route:clear', 'view:clear', 'event:clear'] as $command) {
+        $this->call($command);
+    }
     $this->call('plan:sync');
 
     file_put_contents($marker, $commit);

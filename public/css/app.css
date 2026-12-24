@@ -134,4 +134,7 @@ a.c:hover{filter:brightness(.95)}
 .guest{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px}
 .guest .card{width:100%;max-width:420px;padding:32px;display:flex;flex-direction:column;gap:18px}
 .sr{position:absolute;left:-9999px}
-@media (max-width:760px){.side{max-width:none}.main{padding:16px}.guest .card{padding:22px}}
+/* Phones: the menu folds into a top bar */
+.side-links{display:flex;flex-direction:column;gap:2px;flex:1}
+.menu-btn{display:none;min-height:44px;padding:0 16px;border-radius:10px;background:#1E293B;color:#fff;border:0;font:inherit;font-weight:600;cursor:pointer}
+@media (max-width:760px){.side{max-width:none;flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:10px 14px}.app{align-content:flex-start}.side .brand{padding:4px 2px}.menu-btn{display:block}.side-links{display:none;flex:1 1 100%;padding-top:10px}.side.open .side-links{display:flex}.main{padding:16px}.guest .card{padding:22px}}

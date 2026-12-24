@@ -6,6 +6,7 @@ use App\Modules\Crawler\Models\Crawl;
 use App\Modules\Crawler\Models\Link;
 use App\Modules\Crawler\Models\Page;
 use App\Modules\Keywords\Models\KeywordPageUsage;
+use App\Modules\Keywords\Services\KeywordService;
 use App\Modules\Keywords\Services\KeywordUsageAnalyzer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,9 +21,13 @@ class AnalyzeKeywordUsage implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $timeout = 900;
+    /** Large sites are analysed in slices of about this many seconds, each its own job. */
+    public const SLICE_SECONDS = 120;
 
-    public function __construct(public int $crawlId) {}
+    public int $timeout = 300;
+
+    /** @param int $afterPageId continue after this page (0 = start) */
+    public function __construct(public int $crawlId, public int $afterPageId = 0) {}
 
     public function handle(KeywordUsageAnalyzer $analyzer): void
     {
@@ -32,11 +37,17 @@ class AnalyzeKeywordUsage implements ShouldQueue
             return;
         }
 
+        // Hash of each target page on the address that was crawled (it may have moved to www or https).
+        $targets = $keywords->filter(fn ($k) => filled($k->target_url))
+            ->mapWithKeys(fn ($k) => [$k->id => Page::hashUrl(KeywordService::crawledUrl($crawl->project, $k->target_url))]);
+        $started = microtime(true);
+
         $crawl->pages()
+            ->where('id', '>', $this->afterPageId)
             ->where('indexable', true)
             ->where('status_code', 200)
             ->select(['id', 'url', 'url_hash', 'title', 'meta_description', 'h1', 'headings', 'body_text', 'images'])
-            ->chunkById(100, function ($pages) use ($crawl, $keywords, $analyzer) {
+            ->chunkById(25, function ($pages) use ($crawl, $keywords, $targets, $analyzer, $started) {
                 $anchors = Link::where('crawl_id', $crawl->id)
                     ->where('internal', true)
                     ->whereIn('to_hash', $pages->pluck('url_hash'))
@@ -57,7 +68,7 @@ class AnalyzeKeywordUsage implements ShouldQueue
 
                     foreach ($keywords as $keyword) {
                         $result = $analyzer->analyze($keyword->keyword, $data);
-                        $isTarget = $keyword->target_url && Page::hashUrl($keyword->target_url) === $page->url_hash;
+                        $isTarget = $targets->get($keyword->id) === $page->url_hash;
 
                         if ($result['score'] > 0 || $isTarget) {
                             KeywordPageUsage::updateOrCreate(
@@ -66,6 +77,12 @@ class AnalyzeKeywordUsage implements ShouldQueue
                             );
                         }
                     }
+                }
+
+                if (microtime(true) - $started > self::SLICE_SECONDS) {
+                    self::dispatch($crawl->id, $pages->last()->id);
+
+                    return false;
                 }
             });
     }

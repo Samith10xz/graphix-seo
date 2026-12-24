@@ -130,9 +130,7 @@ class CrawlStats
     /** Broken link targets with how many pages link to them. */
     public function brokenTargets(Crawl $crawl, int $limit = 50): array
     {
-        return Link::where('crawl_id', $crawl->id)->toBase()
-            ->where(fn ($q) => $q->where('status_code', 0)->orWhere(fn ($q) => $q->where('status_code', '>=', 400)
-                ->whereNotIn('status_code', Fetcher::UNVERIFIED_STATUSES)))
+        return Link::where('crawl_id', $crawl->id)->broken()->toBase()
             ->selectRaw('to_url, status_code, COUNT(DISTINCT from_hash) AS sources')
             ->groupBy('to_url', 'status_code')
             ->orderByDesc('sources')

@@ -183,6 +183,21 @@ class SearchConsoleTest extends TestCase
         $this->get("/projects/{$project->id}/search-console")->assertOk()->assertSee('+42.9%'); // 30 clicks vs 21
     }
 
+    public function test_steady_traffic_is_not_reported_as_a_drop_while_google_catches_up(): void
+    {
+        $project = $this->project();
+        $this->connect($project);
+        $project->forceFill(['settings' => array_merge($project->settings, ['gsc' => ['property' => 'sc-domain:parcel.lk']])])->save();
+        // Same clicks every day; Google has data up to three days ago, as usual.
+        for ($i = 3; $i <= 80; $i++) {
+            GscDaily::create(['project_id' => $project->id, 'date' => now()->subDays($i)->toDateString(), 'clicks' => 10, 'impressions' => 100, 'ctr' => 0.1, 'position' => 5]);
+        }
+
+        $this->get("/projects/{$project->id}/search-console")->assertOk()
+            ->assertViewHas('now', fn ($now) => $now['clicks'] === 280)
+            ->assertViewHas('before', fn ($before) => $before['clicks'] === 280);
+    }
+
     public function test_expired_token_is_refreshed_and_revoked_access_is_reported(): void
     {
         $project = $this->project();
