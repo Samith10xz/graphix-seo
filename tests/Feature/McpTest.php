@@ -327,7 +327,8 @@ class McpTest extends TestCase
         if ($first->key === 'competitor_analysis') {
             $this->assertTrue($this->tool($token, 'refresh_competitor_analysis', ['project' => 'parcel.lk', 'discover' => false])['started']);
             Queue::assertPushed(DiscoverCompetitors::class, fn ($job) => $job->discover === false);
-            $first->update(['status' => ProjectStep::REVIEW]);
+            $this->assertSame(ProjectStep::GENERATING, $first->refresh()->status);
+            $first->update(['status' => ProjectStep::REVIEW]); // the queued job would do this
         }
         $approved = $this->tool($token, 'approve_plan_step', ['project' => 'parcel.lk', 'step' => $first->name]);
         $this->assertSame($first->name, $approved['approved']);
