@@ -35,6 +35,17 @@ NOINDEX_KEEPS = {"noindex", "slow_response", "slowish_response", "large_html"}
 UNVERIFIED_STATUSES = {401, 402, 403, 405, 406, 429, 503, 999}
 
 
+# Pages behind a sign-in (see Fetcher::PRIVATE_PATH_RE): bots get a 404 there that shoppers never see.
+PRIVATE_PATH_RE = re.compile(
+    r"/(account|accounts|login|signin|sign-in|logout|cart|basket|checkout|checkouts|my-account|wp-admin|wp-login\.php)(/|$|\?)",
+    re.I,
+)
+
+
+def is_private_area(url: str) -> bool:
+    return bool(PRIVATE_PATH_RE.search(urlparse(url).path + "/"))
+
+
 def is_broken(status: int) -> bool:
     """True for a status that proves a link is broken (0 = unreachable, 404, 410, 500…)."""
     return status == 0 or (status >= 400 and status not in UNVERIFIED_STATUSES)

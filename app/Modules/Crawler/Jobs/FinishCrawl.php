@@ -56,6 +56,17 @@ class FinishCrawl implements ShouldBeUnique, ShouldQueue
         $unchecked = Link::where('crawl_id', $crawl->id)
             ->select('to_url')->distinct()->pluck('to_url')
             ->reject(fn ($u) => isset($known[$u]))
+            // Sign-in pages (e.g. shopify.com/…/account/orders) answer bots with 404: record them as
+            // "could not check" (401) instead of testing them and calling them broken.
+            ->reject(function ($u) use (&$known) {
+                if (Fetcher::isPrivateArea($u)) {
+                    $known[$u] = 401;
+
+                    return true;
+                }
+
+                return false;
+            })
             ->take((int) config('crawler.max_link_checks', 300))
             ->values()->all();
         $statuses = array_merge($known, $fetcher->statuses($unchecked));

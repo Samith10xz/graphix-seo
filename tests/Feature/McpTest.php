@@ -9,7 +9,14 @@ use App\Modules\Crawler\Jobs\StartCrawl;
 use App\Modules\Crawler\Services\CrawlIngestService;
 use App\Modules\Keywords\Jobs\AnalyzeKeywordUsage;
 use App\Modules\Mcp\Http\OAuthController;
+use App\Modules\Competitors\Jobs\DiscoverCompetitors;
+use App\Modules\Competitors\Jobs\SnapshotCompetitor;
 use App\Modules\Mcp\Models\OAuthToken;
+use App\Modules\Plan\Models\ProjectStep;
+use App\Modules\SearchConsole\Jobs\SyncSearchConsole;
+use App\Modules\SearchConsole\Models\GoogleConnection;
+use App\Modules\SearchConsole\Models\GscDaily;
+use App\Modules\SearchConsole\Models\GscQuery;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -290,5 +297,104 @@ class McpTest extends TestCase
         $location = $this->actingAs($user)->post('/oauth/authorize', $form + ['decision' => 'deny'])->assertRedirect()->headers->get('Location');
         $this->assertStringContainsString('error=access_denied', $location);
         $this->assertStringContainsString('state=s1', $location);
+    }
+
+    public function test_plan_competitor_and_search_console_tools(): void
+    {
+        config(['services.google.client_id' => 'client-123', 'services.google.client_secret' => 'secret-456']);
+        $user = $this->owner();
+        $project = $this->crawledProject($user);
+        $token = $this->signIn($user)['access_token'];
+
+        $names = collect($this->rpc($token, 'tools/list')->json('result.tools'))->pluck('name');
+        foreach (['approve_plan_step', 'list_competitors', 'get_search_console', 'track_search_terms'] as $name) {
+            $this->assertContains($name, $names);
+        }
+
+        // Competitors: add (own site and junk skipped) and list.
+        $added = $this->tool($token, 'add_competitors', ['project' => 'parcel.lk', 'domains' => ['https://www.domex.lk/', 'parcel.lk', 'not a domain']]);
+        $this->assertSame(['domex.lk'], $added['added']);
+        $this->assertCount(2, $added['skipped']);
+        Queue::assertPushed(SnapshotCompetitor::class);
+        $listed = $this->tool($token, 'list_competitors', ['project' => 'parcel.lk']);
+        $this->assertTrue(collect($listed['competitors'])->firstWhere('domain', 'domex.lk')['included']);
+
+        // Plan: notes, refresh, approve opens the next step, reopen.
+        $first = $project->steps()->where('enabled', true)->orderBy('position')->firstOrFail();
+        $first->update(['status' => ProjectStep::REVIEW]);
+        $this->tool($token, 'set_plan_notes', ['project' => 'parcel.lk', 'step' => $first->key, 'notes' => 'Checked with the client.']);
+        $this->assertSame('Checked with the client.', $first->fresh()->notes);
+        if ($first->key === 'competitor_analysis') {
+            $this->assertTrue($this->tool($token, 'refresh_competitor_analysis', ['project' => 'parcel.lk', 'discover' => false])['started']);
+            Queue::assertPushed(DiscoverCompetitors::class, fn ($job) => $job->discover === false);
+            $first->update(['status' => ProjectStep::REVIEW]);
+        }
+        $approved = $this->tool($token, 'approve_plan_step', ['project' => 'parcel.lk', 'step' => $first->name]);
+        $this->assertSame($first->name, $approved['approved']);
+        $this->assertSame(ProjectStep::APPROVED, $first->fresh()->status);
+        $this->assertNotNull($approved['next_step']);
+        $this->tool($token, 'reopen_plan_step', ['project' => 'parcel.lk', 'step' => $first->key]);
+        $this->assertSame(ProjectStep::REVIEW, $first->fresh()->status);
+        $bad = $this->rpc($token, 'tools/call', ['name' => 'approve_plan_step', 'arguments' => ['project' => 'parcel.lk', 'step' => 'no_such_step']])->json('result');
+        $this->assertTrue($bad['isError']);
+
+        // Leave the competitor out, then remove it.
+        $this->assertFalse($this->tool($token, 'set_competitor_included', ['project' => 'parcel.lk', 'domain' => 'www.domex.lk', 'included' => false])['included']);
+        $this->tool($token, 'remove_competitor', ['project' => 'parcel.lk', 'domain' => 'domex.lk']);
+        $this->assertFalse($project->competitors()->where('domain', 'domex.lk')->exists());
+
+        // Search Console: not connected yet, then a report from synced rows, then tracking a term.
+        $this->assertStringContainsString('No Google account', $this->tool($token, 'get_search_console', ['project' => 'parcel.lk'])['note']);
+        $notConnected = $this->rpc($token, 'tools/call', ['name' => 'sync_search_console', 'arguments' => ['project' => 'parcel.lk']])->json('result');
+        $this->assertTrue($notConnected['isError']);
+
+        GoogleConnection::create(['workspace_id' => $project->workspace_id, 'user_id' => $user->id, 'google_email' => 'seo@graphix.test',
+            'access_token' => 'a', 'refresh_token' => 'r', 'expires_at' => now()->addHour()]);
+        $project->forceFill(['settings' => array_merge($project->settings ?? [], ['gsc' => ['property' => 'sc-domain:parcel.lk']])])->save();
+        for ($i = 2; $i <= 30; $i++) {
+            GscDaily::create(['project_id' => $project->id, 'date' => now()->subDays($i)->toDateString(), 'clicks' => 3, 'impressions' => 100, 'ctr' => 0.03, 'position' => 8]);
+        }
+        GscQuery::create(['project_id' => $project->id, 'query' => 'send parcel to uk', 'page' => 'https://parcel.lk/uk/', 'clicks' => 5, 'impressions' => 150, 'ctr' => 0.03, 'position' => 9.4]);
+        GscQuery::create(['project_id' => $project->id, 'query' => 'send parcel to uk', 'page' => 'https://parcel.lk/', 'clicks' => 1, 'impressions' => 40, 'ctr' => 0.02, 'position' => 15]);
+
+        $report = $this->tool($token, 'get_search_console', ['project' => 'parcel.lk']);
+        $this->assertSame('seo@graphix.test', $report['connected_as']);
+        $this->assertSame('send parcel to uk', $report['top_search_terms'][0]['term']);
+        $this->assertFalse($report['top_search_terms'][0]['tracked']);
+        $this->assertGreaterThan(0, $report['last_28_days']['clicks']);
+
+        $this->assertTrue($this->tool($token, 'sync_search_console', ['project' => 'parcel.lk'])['started']);
+        Queue::assertPushed(SyncSearchConsole::class);
+
+        $tracked = $this->tool($token, 'track_search_terms', ['project' => 'parcel.lk', 'terms' => ['Send parcel to UK', 'never searched']]);
+        $this->assertSame(1, $tracked['added']);
+        $this->assertSame(['never searched'], $tracked['not_in_search_console']);
+        $this->assertSame('https://parcel.lk/uk/', $project->keywords()->where('keyword', 'send parcel to uk')->value('target_url'));
+        $this->assertTrue($this->tool($token, 'get_search_console', ['project' => 'parcel.lk'])['top_search_terms'][0]['tracked']);
+    }
+
+    public function test_clients_can_read_but_not_change_plan_competitors_or_google(): void
+    {
+        $owner = $this->owner();
+        $project = $this->crawledProject($owner);
+        $client = User::create(['name' => 'Client', 'email' => 'client@example.com', 'password' => 'secret-password-1']);
+        $project->workspace->users()->attach($client->id, ['role' => 'client']);
+        $token = $this->signIn($client)['access_token'];
+
+        $this->assertSame(0, $this->tool($token, 'list_competitors', ['project' => 'parcel.lk'])['total']);
+        $calls = [
+            ['add_competitors', ['domains' => ['domex.lk']]],
+            ['approve_plan_step', ['step' => 'competitor_analysis']],
+            ['set_plan_notes', ['step' => 'competitor_analysis', 'notes' => 'x']],
+            ['refresh_competitor_analysis', []],
+            ['sync_search_console', []],
+            ['track_search_terms', ['terms' => ['x']]],
+        ];
+        foreach ($calls as [$name, $args]) {
+            $result = $this->rpc($token, 'tools/call', ['name' => $name, 'arguments' => ['project' => 'parcel.lk'] + $args])->json('result');
+            $this->assertTrue($result['isError'], $name);
+            $this->assertStringContainsString('owner or manager', $result['content'][0]['text'], $name);
+        }
+        $this->assertSame(0, $project->competitors()->count());
     }
 }

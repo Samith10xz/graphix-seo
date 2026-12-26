@@ -25,8 +25,15 @@ claude.ai → Settings → Connectors → **Add custom connector** → name `Gra
 | `create_project` | Add a site and start its first crawl |
 | `list_keywords` / `add_keywords` / `set_keyword_target` / `remove_keyword` | Keyword tracking and placement fixes |
 | `get_plan` | SEO plan steps and their status |
+| `approve_plan_step` / `reopen_plan_step` / `set_plan_notes` | Work through the SEO plan: approve the open step (unlocks the next), reopen one, save notes |
+| `refresh_competitor_analysis` | Run competitor discovery, home-page checks and the AI summary again |
+| `list_competitors` / `add_competitors` / `set_competitor_included` / `remove_competitor` | Manage the competitors the analysis uses |
+| `get_search_console` | Search Console: last 28 days vs the 28 before, top terms (marked when tracked), top pages, "almost page 1" terms |
+| `sync_search_console` | Pull the latest Search Console data now (it also syncs daily) |
+| `track_search_terms` | Add Search Console terms to the keyword tracker, each mapped to the page it gets most clicks with |
 
-All tools only see projects in the signed-in user's workspaces.
+All tools only see projects in the signed-in user's workspaces. As on the screens, anyone in the
+workspace can read; only owners and managers can change the plan, competitors and Google settings.
 
 ## Typical flow
 
@@ -38,7 +45,9 @@ the site's own connector) → `start_crawl` → `crawl_status` → `get_project_
 - `routes/mcp.php` — `/mcp`, `/oauth/register`, `/oauth/token`, `/oauth/revoke`, `/.well-known/*`
   (stateless `api` middleware, no `/api` prefix). The consent screen `/oauth/authorize` is in `routes/web.php`.
 - `app/Modules/Mcp/Http/McpController.php` — JSON-RPC over Streamable HTTP (POST only, JSON replies, stateless).
-- `app/Modules/Mcp/Tools/SeoTools.php` — tool definitions and handlers.
+- `app/Modules/Mcp/Tools/SeoTools.php` — audit, page and keyword tools; `WorkflowTools.php` — plan,
+  competitor and Search Console tools; shared helpers in `Concerns/ToolHelpers.php`. The screens and
+  the tools share `SearchConsoleReport` and `CompetitorService`, so both show the same numbers.
 - `app/Modules/Mcp/Http/OAuthController.php` — OAuth 2.1: dynamic client registration, PKCE (S256)
   only, refresh-token rotation. Codes and tokens are stored as SHA-256 hashes (`oauth_*` tables).
 - `MCP_BASE_URL` (optional, `.env`) fixes the public address; by default the request host is used,
