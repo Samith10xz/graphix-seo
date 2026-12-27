@@ -1,15 +1,30 @@
-# Claude connector (MCP)
+# AI connector (MCP)
 
-Graphix SEO is an MCP server, so Claude can read reports and work through fixes without the browser.
+Graphix SEO is an MCP server, so Claude, ChatGPT, Muse and other MCP apps can read reports and work through fixes without the browser.
 
 - **Server URL:** `https://seo.graphixdesign.agency/mcp`
-- **Sign-in:** OAuth. Claude registers itself, opens the Graphix SEO sign-in page, and the person
+- **Sign-in:** OAuth. The app registers itself, opens the Graphix SEO sign-in page, and the person
   approves access on a consent screen. Tokens last 24 hours and refresh automatically for 90 days.
+- **Access keys:** for apps that take a key instead (Muse). Made on the **Connect AI** screen (`/connect`),
+  shown once, sent as `Authorization: Bearer gsk_…`, valid for 30, 90 or 365 days.
+
+The **Connect AI** screen has the steps for each app, lists what is connected and disconnects it.
 
 ## Add it to Claude
 
 claude.ai → Settings → Connectors → **Add custom connector** → name `Graphix SEO`, URL above →
 **Connect** → sign in → **Allow**. (Team/Enterprise: an owner adds it under Organization settings.)
+
+## Add it to ChatGPT
+
+In a browser: [chatgpt.com/plugins](https://chatgpt.com/plugins) → **+** → **Add custom MCP server** →
+URL above, authentication **OAuth** → **Create as a plugin** → install → sign in → **Allow**.
+ChatGPT asks before each action that changes something (tools without `readOnlyHint`).
+
+## Add it to Muse
+
+Make an access key on **Connect AI**, then send Muse the message shown there. Muse builds the connector
+in the chat and asks for the key in its secure prompt. Never paste the key into the chat itself.
 
 ## Tools
 
@@ -41,6 +56,8 @@ the site's own connector) → `start_crawl` → `crawl_status` → `get_project_
 - `app/Modules/Mcp/Tools/SeoTools.php` — tool definitions and handlers.
 - `app/Modules/Mcp/Http/OAuthController.php` — OAuth 2.1: dynamic client registration, PKCE (S256)
   only, refresh-token rotation. Codes and tokens are stored as SHA-256 hashes (`oauth_*` tables).
+- `app/Modules/Mcp/Services/ConnectedApps.php` — connected apps and access keys. A key is an `oauth_tokens`
+  row on its own `key_…` client, so it needs no extra tables or checks.
 - `MCP_BASE_URL` (optional, `.env`) fixes the public address; by default the request host is used,
   always over https in production.
 

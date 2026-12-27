@@ -5,6 +5,7 @@ use App\Modules\Competitors\Http\CompetitorController;
 use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Plan\Http\PlanController;
 use App\Modules\Keywords\Http\KeywordController;
+use App\Modules\Mcp\Http\ConnectController;
 use App\Modules\Mcp\Http\OAuthController;
 use App\Modules\Plan\Http\StepController;
 use App\Modules\Projects\Http\ProjectController;
@@ -67,7 +68,12 @@ Route::middleware('auth')->group(function () {
     Route::patch('/steps/{step}', [StepController::class, 'update']);
     Route::post('/steps/{step}/approve', [StepController::class, 'approve']);
 
-    // MCP connector sign-in: the consent screen Claude sends the browser to (see routes/mcp.php)
+    // MCP connector sign-in: the consent screen the AI app sends the browser to (see routes/mcp.php)
     Route::get('/oauth/authorize', [OAuthController::class, 'showAuthorize'])->name('oauth.authorize');
     Route::post('/oauth/authorize', [OAuthController::class, 'approve'])->middleware('throttle:30,1');
+
+    // Connect AI: steps for Claude, ChatGPT and Muse, access keys, connected apps
+    Route::get('/connect', [ConnectController::class, 'index'])->name('connect.index');
+    Route::post('/connect/keys', [ConnectController::class, 'storeKey'])->middleware('throttle:10,1')->name('connect.keys.store');
+    Route::delete('/connect/{client}', [ConnectController::class, 'disconnect'])->whereNumber('client')->name('connect.disconnect');
 });

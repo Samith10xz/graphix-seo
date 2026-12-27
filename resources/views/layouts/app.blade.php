@@ -17,6 +17,7 @@
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="side-links">Menu</button>
     <div class="side-links" id="side-links">
     <a class="nav {{ request()->routeIs('projects.index') ? 'on' : '' }}" href="{{ route('projects.index') }}">+ New project</a>
+    <a class="nav {{ request()->routeIs('connect.*') ? 'on' : '' }}" href="{{ route('connect.index') }}">Connect AI</a>
 
     @isset($project)
         <div class="navlabel" title="{{ $project->domain }}">{{ $project->domain }}</div>

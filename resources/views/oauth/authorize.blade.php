@@ -4,6 +4,7 @@
 <div>
     <h1 class="title" style="font-size:22px">Allow {{ $client->name ?: 'this app' }} to use Graphix SEO?</h1>
     <div class="muted small" style="margin-top:4px">Signed in as {{ $user->email }}</div>
+    <div class="small" style="margin-top:8px">Access goes to <b>{{ $returnHost }}</b>. Only allow it if you started this and know that address.</div>
 </div>
 <div class="small" style="display:flex;flex-direction:column;gap:8px">
     <div>It will be able to, for {{ $workspaces->join(', ', ' and ') ?: 'your workspaces' }}:</div>
@@ -12,7 +13,7 @@
         <li>start crawls and create projects</li>
         <li>add, change and remove tracked keywords</li>
     </ul>
-    <div class="muted">You can disconnect it any time from the app it is connected to.</div>
+    <div class="muted">You can disconnect it any time under Connect AI.</div>
 </div>
 <form method="post" action="{{ url('/oauth/authorize') }}" style="display:flex;gap:10px">
     @csrf

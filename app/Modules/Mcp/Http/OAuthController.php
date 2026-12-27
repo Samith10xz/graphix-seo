@@ -59,6 +59,7 @@ class OAuthController extends Controller
             'grant_types_supported' => ['authorization_code', 'refresh_token'],
             'code_challenge_methods_supported' => ['S256'],
             'token_endpoint_auth_methods_supported' => ['none'],
+            'authorization_response_iss_parameter_supported' => true, // RFC 9207; ChatGPT asks for it
         ]);
     }
 
@@ -115,6 +116,8 @@ class OAuthController extends Controller
         return view('oauth.authorize', [
             'client' => $client,
             'user' => $request->user(),
+            // The app picks its own name, so also show where access is really sent.
+            'returnHost' => parse_url((string) $request->query('redirect_uri'), PHP_URL_HOST),
             'workspaces' => $request->user()->workspaces()->pluck('name'),
             'params' => $request->only(['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource', 'response_type']),
         ]);
@@ -260,6 +263,7 @@ class OAuthController extends Controller
             'error' => $error,
             'error_description' => $description,
             'state' => $request->input('state'),
+            'iss' => McpUrls::base($request),
         ], fn ($v) => $v !== null && $v !== '')));
     }
 

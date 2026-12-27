@@ -25,9 +25,9 @@ graphix-seo/
 Moving from Hostinger to a VPS later = copy the database, deploy the same repo, change the env.
 See [docs/HOSTINGER.md](docs/HOSTINGER.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Claude connector
+## AI connector
 
-Claude connects at `https://seo.graphixdesign.agency/mcp` (custom connector, OAuth sign-in) to read
+Claude, ChatGPT and Muse connect at `https://seo.graphixdesign.agency/mcp` (OAuth sign-in or an access key) to read
 reports, issues, pages and keywords and to start crawls. See [docs/MCP.md](docs/MCP.md).
 
 ## Secrets
