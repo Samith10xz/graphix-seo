@@ -105,10 +105,10 @@ class KeywordResearchTest extends TestCase
     {
         $this->get("/projects/{$this->project->id}/plan/keyword_research")->assertOk()->assertSee('Find keywords')->assertSee('organic baby clothes');
 
-        $this->post("/projects/{$this->project->id}/plan/keyword_research/research", ['seeds' => "organic baby clothes\nGOTS baby", 'exclude' => 'primark'])
+        $this->post("/projects/{$this->project->id}/plan/keyword_research/research", ['seeds' => "organic baby clothes\nGOTS baby\nbaby sleeping bags", 'exclude' => 'primark'])
             ->assertRedirect("/projects/{$this->project->id}/plan/keyword_research");
         Queue::assertPushed(ResearchKeywords::class);
-        $this->assertSame(['organic baby clothes', 'gots baby'], $this->step->fresh()->data['seeds']);
+        $this->assertSame(['organic baby clothes', 'gots baby', 'baby sleeping bags'], $this->step->fresh()->data['seeds']);
 
         (new ResearchKeywords($this->step->id))->handle(new KeywordResearch($this->provider()));
         $step = $this->step->fresh();
