@@ -1,6 +1,6 @@
 @php
-    $countries = \App\Modules\Projects\Http\ProjectController::COUNTRIES;
-    $languages = \App\Modules\Projects\Http\ProjectController::LANGUAGES;
+    $languages = \App\Support\Markets::LANGUAGES;
+    $extraMarkets = $project->extraMarkets();
     $tabs = [
         'projects.show' => 'Overview',
         'plan.index' => 'SEO Plan',
@@ -18,11 +18,12 @@
         <div class="crumb"><a href="{{ route('projects.index') }}">Projects</a> / {{ $project->domain }}{{ isset($section) ? ' / '.$section : '' }}</div>
         <h1 class="title">{{ $project->name }}</h1>
         <div class="muted" style="font-size:13px;margin-top:4px">
-            {{ $countries[$project->country] ?? $project->country }} · {{ $languages[$project->language] ?? $project->language }}{{ $project->niche ? ' · '.$project->niche : '' }}
+            {{ \App\Support\Markets::name($project->country) }} · {{ $languages[$project->language] ?? $project->language }}{{ $extraMarkets ? ' · also '.implode(', ', array_map(fn ($m) => \App\Support\Markets::name($m['country']), $extraMarkets)) : '' }}{{ $project->niche ? ' · '.$project->niche : '' }}
             · <a href="{{ $project->url }}" target="_blank" rel="noopener">{{ $project->url }}</a>
         </div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <a class="btn2" href="{{ route('projects.settings', $project) }}">Settings</a>
         <form method="post" action="{{ route('projects.recrawl', $project) }}">
             @csrf
             <button class="btn" type="submit" @disabled($running)>{{ $running ? 'Crawling…' : 'Re-crawl' }}</button>

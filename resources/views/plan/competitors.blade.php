@@ -134,6 +134,9 @@
                     @if (! empty($c->metrics['search']['keywords']))
                         <div class="muted xs" style="white-space:normal;max-width:320px;margin-top:4px">Ranks for: {{ implode(', ', array_slice($c->metrics['search']['keywords'], 0, 4)) }}</div>
                     @endif
+                    @if (count($c->metrics['markets'] ?? []) > 0 && count($project->markets()) > 1)
+                        <div class="muted xs" style="white-space:normal;max-width:340px;margin-top:4px">Found in: {{ collect($c->metrics['markets'])->map(fn ($m, $cc) => \App\Support\Markets::name($cc).' ('.Ui::num($m['shared_keywords'] ?? 0).' shared)')->implode(', ') }}</div>
+                    @endif
                     @if ($s && ! ($s['ok'] ?? false))<span class="pill crit" title="{{ $s['error'] ?? 'HTTP '.($s['status'] ?? 0) }}">Not reachable</span>@endif
                 </td>
                 <td>{{ $c->shared_keywords !== null ? Ui::num($c->shared_keywords) : '—' }}</td>

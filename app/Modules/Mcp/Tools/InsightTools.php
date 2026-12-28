@@ -48,6 +48,13 @@ class InsightTools
                     'search' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Rows (default 50)']],
                 ['project', 'view'], $read),
 
+            $this->tool('set_project_markets', 'Set project markets',
+                'Change where the project wants to rank: the main country and language (used for keyword volumes) and up to 5 extra markets. Competitor Analysis looks for competitors in every market. Countries are two-letter codes (GB, US, DE, AE …); a missing language uses the country\'s usual one. extra_markets replaces the whole list ([] removes them). Owners and managers only.',
+                ['project' => $project, 'country' => ['type' => 'string', 'description' => 'Main market, e.g. GB'], 'language' => ['type' => 'string', 'enum' => array_keys(\App\Support\Markets::LANGUAGES)],
+                    'extra_markets' => ['type' => 'array', 'maxItems' => 5, 'items' => ['type' => 'object', 'properties' => (object) ['country' => ['type' => 'string'], 'language' => ['type' => 'string']], 'required' => ['country']]],
+                    'refresh_competitors' => ['type' => 'boolean', 'description' => 'Run Competitor Analysis again afterwards (default false)']],
+                ['project'], ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]),
+
             $this->tool('get_analytics', 'Get Google Analytics',
                 'Google Analytics 4 for the project: organic sessions, key events, conversion rate and revenue for the last 28 days against the 28 before, and the top organic landing pages with their Search Console clicks, impressions and position. Also says whether Analytics is connected.',
                 ['project' => $project, 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Landing pages to return (default 25)']],
@@ -71,6 +78,7 @@ class InsightTools
             'get_site_structure' => $this->siteStructure($user, $args),
             'get_analytics' => $this->getAnalytics($user, $args),
             'compare_crawls' => $this->compareCrawls($user, $args),
+            'set_project_markets' => $this->setMarkets($user, $args),
             'explore_crawl' => $this->exploreCrawl($user, $args),
             'sync_analytics' => $this->syncAnalytics($user, $args),
             default => throw new ToolError("Unknown tool: {$name}"),
@@ -124,6 +132,44 @@ class InsightTools
         }
 
         return null;
+    }
+
+    private function setMarkets(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $this->requireManager($user, $project);
+        $country = strtoupper((string) ($args['country'] ?? $project->country));
+        if (! \App\Support\Markets::exists($country)) {
+            throw new ToolError("country {$country} is not a known two-letter country code.");
+        }
+        $language = (string) ($args['language'] ?? (isset($args['country']) && $country !== $project->country ? \App\Support\Markets::defaultLanguage($country) : $project->language));
+        if (! isset(\App\Support\Markets::LANGUAGES[$language])) {
+            throw new ToolError('language must be one of: '.implode(', ', array_keys(\App\Support\Markets::LANGUAGES)));
+        }
+        $settings = $project->settings ?? [];
+        if (array_key_exists('extra_markets', $args)) {
+            foreach ((array) $args['extra_markets'] as $m) {
+                $c = strtoupper((string) ($m['country'] ?? ''));
+                if (! \App\Support\Markets::exists($c)) {
+                    throw new ToolError("extra market {$c} is not a known two-letter country code.");
+                }
+            }
+            $settings['markets'] = \App\Support\Markets::clean((array) $args['extra_markets'], $country, \App\Modules\Projects\Http\ProjectSettingsController::MAX_EXTRA_MARKETS);
+        }
+        $project->forceFill(['country' => $country, 'language' => $language, 'settings' => $settings])->save();
+
+        $refreshed = false;
+        if (! empty($args['refresh_competitors'])) {
+            $step = $project->steps()->where('key', 'competitor_analysis')->first();
+            if ($step && $step->status !== \App\Modules\Plan\Models\ProjectStep::LOCKED) {
+                $step->update(['status' => \App\Modules\Plan\Models\ProjectStep::GENERATING]);
+                \App\Modules\Competitors\Jobs\DiscoverCompetitors::dispatch($project->id, $step->id);
+                $refreshed = true;
+            }
+        }
+
+        return ['markets' => array_map(fn ($m) => $m + ['name' => \App\Support\Markets::name($m['country'])], $project->markets()),
+            'competitor_analysis_restarted' => $refreshed];
     }
 
     private function compareCrawls(User $user, array $args): array
