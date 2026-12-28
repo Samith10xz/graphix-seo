@@ -14,7 +14,7 @@
 @php
     $d = $step->data ?? [];
     $market = $d['market'] ?? $project->markets()[0];
-    $link = fn (array $q) => route('plan.show', array_merge([$project, 'keyword_research'], array_filter(['verdict' => $verdict, 'source' => $source, 'intent' => $intent, 'q' => $search ?: null, 'sort' => $sort !== 'score' ? $sort : null]), $q));
+    $link = fn (array $q) => route('plan.show', array_merge([$project, 'keyword_research'], array_filter(['topic' => $topic !== 'on' ? $topic : null, 'verdict' => $verdict, 'source' => $source, 'intent' => $intent, 'q' => $search ?: null, 'sort' => $sort !== 'score' ? $sort : null]), $q));
     $intentShort = ['informational' => 'I', 'commercial' => 'C', 'transactional' => 'T', 'navigational' => 'N'];
 @endphp
 
@@ -62,10 +62,22 @@
 @elseif (empty($d['candidates']))
     <section class="card empty"><p class="ct">No keywords yet</p><div class="small">Check the seed phrases above and press Find keywords.</div></section>
 @else
-    <div class="muted xs">{{ Ui::num($counts['all']) }} keywords found {{ isset($d['generated_at']) ? \Illuminate\Support\Carbon::parse($d['generated_at'])->diffForHumans() : '' }} for Google {{ Markets::name($market['country']) }}.</div>
+    <div class="muted xs">{{ Ui::num($topicCounts['on'] + $topicCounts['off']) }} keywords found {{ isset($d['generated_at']) ? \Illuminate\Support\Carbon::parse($d['generated_at'])->diffForHumans() : '' }} for Google {{ Markets::name($market['country']) }}.
+        @if ($topicCounts['off'] > 0)
+            Showing the {{ Ui::num($topicCounts['on']) }} on your topic (they share a word with your seed phrases, or you already rank for them).
+        @endif
+    </div>
+    @if ($topicCounts['off'] > 0)
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <span class="muted xs">Topic:</span>
+            <a class="chip {{ $topic === 'on' ? 'on' : '' }}" href="{{ $link(['topic' => null, 'verdict' => null, 'source' => null, 'page' => null]) }}">On topic <b>{{ Ui::num($topicCounts['on']) }}</b></a>
+            <a class="chip {{ $topic === 'off' ? 'on' : '' }}" href="{{ $link(['topic' => 'off', 'verdict' => null, 'source' => null, 'page' => null]) }}">Off topic <b>{{ Ui::num($topicCounts['off']) }}</b></a>
+            <a class="chip {{ $topic === 'all' ? 'on' : '' }}" href="{{ $link(['topic' => 'all', 'verdict' => null, 'source' => null, 'page' => null]) }}">Everything</a>
+        </div>
+    @endif
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
         <form method="get" action="{{ route('plan.show', [$project, 'keyword_research']) }}" style="display:flex;flex:1 1 220px;max-width:300px">
-            @foreach (['verdict' => $verdict, 'source' => $source, 'intent' => $intent] as $k => $v)@if ($v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endif @endforeach
+            @foreach (['topic' => $topic !== 'on' ? $topic : null, 'verdict' => $verdict, 'source' => $source, 'intent' => $intent] as $k => $v)@if ($v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endif @endforeach
             <label for="q" class="sr">Search keywords</label>
             <input id="q" name="q" class="in" style="min-height:38px" placeholder="Search keywords" value="{{ $search }}">
         </form>
