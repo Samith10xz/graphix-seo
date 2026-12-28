@@ -210,7 +210,7 @@ class SearchConsoleTest extends TestCase
         $this->assertTrue($c->fresh()->expires_at->isFuture());
 
         $c->update(['expires_at' => now()->subMinute()]);
-        $this->expectExceptionMessage('Connect Search Console again');
+        $this->expectExceptionMessage('Connect with Google again');
         app(SearchConsoleClient::class)->token($c->fresh());
     }
 

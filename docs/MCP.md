@@ -31,6 +31,9 @@ claude.ai → Settings → Connectors → **Add custom connector** → name `Gra
 | `get_search_console` | Search Console: last 28 days vs the 28 before, top terms (marked when tracked), top pages, "almost page 1" terms |
 | `sync_search_console` | Pull the latest Search Console data now (it also syncs daily) |
 | `track_search_terms` | Add Search Console terms to the keyword tracker, each mapped to the page it gets most clicks with |
+| `get_site_structure` | The site as a folder tree: pages per click depth, orphan and deep pages, sections with broken / redirect / noindex / issue counts; pass `path` to walk into a branch |
+| `get_analytics` | Google Analytics 4: organic sessions, key events, conversion rate and revenue vs the 28 days before, and organic landing pages with their Search Console clicks |
+| `sync_analytics` | Pull the latest Google Analytics data now (it also syncs daily) |
 
 All tools only see projects in the signed-in user's workspaces. As on the screens, anyone in the
 workspace can read; only owners and managers can change the plan, competitors and Google settings.

@@ -38,6 +38,7 @@ class SeoTools
         private KeywordService $keywords,
         private ProjectService $projects,
         private WorkflowTools $workflow,
+        private InsightTools $insightTools,
     ) {}
 
     /** Tool definitions for tools/list. */
@@ -148,6 +149,8 @@ class SeoTools
 
             // Plan actions, competitors and Search Console live in WorkflowTools.
             ...$this->workflow->definitions(),
+            // Site Structure and Google Analytics live in InsightTools.
+            ...$this->insightTools->definitions(),
         ];
     }
 
@@ -169,9 +172,11 @@ class SeoTools
             'set_keyword_target' => $this->setKeywordTarget($user, $args),
             'remove_keyword' => $this->removeKeyword($user, $args),
             'get_plan' => $this->getPlan($user, $args),
-            default => $this->workflow->has($name)
-                ? $this->workflow->call($user, $name, $args)
-                : throw new ToolError("Unknown tool: {$name}"),
+            default => match (true) {
+                $this->workflow->has($name) => $this->workflow->call($user, $name, $args),
+                $this->insightTools->has($name) => $this->insightTools->call($user, $name, $args),
+                default => throw new ToolError("Unknown tool: {$name}"),
+            },
         };
     }
 

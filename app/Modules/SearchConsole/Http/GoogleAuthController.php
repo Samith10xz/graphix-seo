@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Throwable;
 
-/** "Connect Google Search Console": one Google sign-in per workspace, read-only. */
+/** "Connect with Google": one read-only sign-in per workspace, used for Search Console and Google Analytics. */
 class GoogleAuthController extends Controller
 {
     public function __construct(private SearchConsoleClient $gsc) {}
@@ -23,7 +23,8 @@ class GoogleAuthController extends Controller
         abort_unless(SearchConsoleClient::configured(), 503, 'Google sign-in is not set up on this server yet.');
 
         $state = Str::random(40);
-        $request->session()->put('google_oauth', ['state' => $state, 'project' => $project->id]);
+        $return = $request->input('return') === 'ga4' ? 'ga4.index' : 'gsc.index';
+        $request->session()->put('google_oauth', ['state' => $state, 'project' => $project->id, 'return' => $return]);
 
         return redirect()->away($this->gsc->authUrl(route('google.callback'), $state));
     }
@@ -34,7 +35,7 @@ class GoogleAuthController extends Controller
         $project = Project::find($saved['project'] ?? 0);
         abort_unless($project && hash_equals((string) ($saved['state'] ?? ''), (string) $request->query('state')), 400, 'This sign-in link has expired. Start again from the Search Console tab.');
         $this->authorizeManager($request, $project);
-        $back = redirect()->route('gsc.index', $project);
+        $back = redirect()->route(in_array($saved['return'] ?? null, ['gsc.index', 'ga4.index'], true) ? $saved['return'] : 'gsc.index', $project);
 
         if ($request->filled('error')) {
             return $back->withErrors(['google' => $request->query('error') === 'access_denied'
@@ -49,8 +50,11 @@ class GoogleAuthController extends Controller
         }
 
         // Google lets people untick individual permissions on its consent screen.
-        if (! str_contains((string) $tokens['scope'], 'webmasters')) {
-            return $back->withErrors(['google' => 'Google signed you in but did not allow Search Console access. Click Connect with Google again and tick the box for Search Console data on Google\'s screen.']);
+        $scope = (string) $tokens['scope'];
+        $gsc = str_contains($scope, 'webmasters');
+        $analytics = str_contains($scope, 'analytics');
+        if (! $gsc && ! $analytics) {
+            return $back->withErrors(['google' => 'Google signed you in but did not allow Search Console or Analytics access. Click Connect with Google again and tick the boxes for Search Console and Google Analytics data on Google\'s screen.']);
         }
 
         $existing = GoogleConnection::where('workspace_id', $project->workspace_id)->first();
@@ -68,7 +72,9 @@ class GoogleAuthController extends Controller
             'scopes' => $tokens['scope'],
         ]);
 
-        return $back->with('status', 'Google Search Console connected'.($tokens['email'] ? " as {$tokens['email']}" : '').'. Now choose the property for this project.');
+        $missing = ! $gsc ? ' Search Console access was not allowed, so that tab stays empty until you reconnect.' : (! $analytics ? ' Analytics access was not allowed, so that tab stays empty until you reconnect.' : '');
+
+        return $back->with('status', 'Google connected'.($tokens['email'] ? " as {$tokens['email']}" : '').'. Now choose the property for this project.'.$missing);
     }
 
     public function disconnect(Request $request, Project $project): RedirectResponse
@@ -76,7 +82,7 @@ class GoogleAuthController extends Controller
         $this->authorizeManager($request, $project);
         GoogleConnection::where('workspace_id', $project->workspace_id)->delete();
 
-        return redirect()->route('gsc.index', $project)->with('status', 'Google Search Console disconnected for this workspace. Stored data stays until it is replaced.');
+        return redirect()->route($request->input('return') === 'ga4' ? 'ga4.index' : 'gsc.index', $project)->with('status', 'Google disconnected for this workspace (Search Console and Analytics). Stored data stays until it is replaced.');
     }
 
     private function authorizeManager(Request $request, Project $project): void
