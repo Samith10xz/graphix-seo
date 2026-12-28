@@ -65,6 +65,10 @@ class IntentAnalysisTest extends TestCase
         $this->assertSame('article', PageTypes::classify('https://www.lucyandsam.com/blogs/news/best-organic-baby-clothes-uk'));
         $this->assertSame('home', PageTypes::classify('https://www.lucyandsam.com/'));
         $this->assertSame('forum', PageTypes::classify('https://www.mumsnet.com/talk/x'));
+        $shops = [['url' => 'https://a.com/'], ['url' => 'https://b.com/'], ['url' => 'https://c.com/blog/x']];
+        $this->assertSame('category', PageTypes::dominant($shops)['type'], 'shop home pages count as categories');
+        $this->assertSame('home', PageTypes::dominant($shops, true)['type'], 'but not for a brand search');
+        $this->assertTrue(PageTypes::fits('home', 'category'));
         $d = PageTypes::dominant([['url' => 'https://a.com/collections/x'], ['url' => 'https://b.com/category/y'], ['url' => 'https://c.com/blog/z']]);
         $this->assertSame(['category', 2, 3], [$d['type'], $d['share'], $d['total']]);
     }
@@ -95,6 +99,9 @@ class IntentAnalysisTest extends TestCase
         $url = "/projects/{$this->project->id}/plan/intent_analysis";
         $this->get($url)->assertOk()->assertSee('Why people search each keyword')->assertSee('Wrong page type')
             ->assertSee('Google wants a collection (category) page')->assertSee('checking Google')->assertDontSee('baby bouncer');
+        $organic->update(['position' => 6]);
+        $this->get("{$url}?check=match")->assertOk()->assertSee('On page 1')->assertSee('organic baby clothes');
+        $organic->update(['position' => 14]);
         $this->get("{$url}?intent=commercial")->assertOk()->assertSee('baby sleepsuits')->assertDontSee('organic baby clothes</td>', false);
     }
 
