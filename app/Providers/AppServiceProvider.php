@@ -17,6 +17,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(AiManager::class);
         $this->app->bind(KeywordDataProvider::class, DataForSeoClient::class);
+        $this->app->bind(\App\Contracts\RankTracker::class, \App\Modules\Data\DataForSeoRankTracker::class);
 
         // One setting decides where crawls run: 'php' (Hostinger) or 'python' (VPS engine).
         $this->app->bind(CrawlEngine::class, fn ($app) => config('crawler.engine') === 'python'

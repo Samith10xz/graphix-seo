@@ -79,3 +79,19 @@ Schedule::call(function () {
 // Scheduled crawls: projects set to crawl weekly or monthly start a new crawl once the last one is that old.
 Schedule::call(fn () => app(\App\Modules\Projects\Services\ProjectService::class)->startScheduledCrawls())
     ->hourlyAt(10)->name('crawls:scheduled')->withoutOverlapping();
+
+// Rank tracking: each morning queue a Google search for every Keyword Map keyword last checked a week ago
+// (new keywords straight away), then pick up the finished searches every 10 minutes.
+Schedule::call(function () {
+    $ranks = app(\App\Modules\Keywords\Ranks\RankService::class);
+    foreach (Project::query()->get() as $project) {
+        try {
+            $ranks->queueDue($project);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Rank queue failed', ['project' => $project->id, 'error' => $e->getMessage()]);
+        }
+    }
+})->dailyAt('03:30')->name('ranks:queue')->withoutOverlapping();
+
+Schedule::call(fn () => app(\App\Modules\Keywords\Ranks\RankService::class)->collect())
+    ->everyTenMinutes()->name('ranks:collect')->withoutOverlapping();
