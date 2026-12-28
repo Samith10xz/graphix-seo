@@ -119,6 +119,10 @@ class KeywordResearch
             $add(['keyword' => $q->query], 'search_console', ['gsc_clicks' => (int) $q->clicks, 'gsc_position' => $q->position !== null ? round((float) $q->position, 1) : null]);
         }
 
+        // Keywords the team marked Not targeting never come back.
+        $parked = $project->keywords()->where('status', 'not_targeting')->pluck('keyword')->map(fn ($k) => mb_strtolower($k))->flip();
+        $pool = array_diff_key($pool, $parked->all());
+
         // Competitors' brand names ("babymori") and the team's exclusions never make the list.
         $blocked = array_merge(
             $rivals->map(fn ($d) => mb_strtolower(explode('.', $d)[0]))->filter(fn ($s) => mb_strlen($s) >= 4)->all(),

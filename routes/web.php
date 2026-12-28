@@ -52,6 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/keywords/analyse', [KeywordController::class, 'analyse'])->name('keywords.analyse');
     Route::patch('/projects/{project}/keywords/{keyword}', [KeywordController::class, 'update'])->name('keywords.update');
     Route::delete('/projects/{project}/keywords/{keyword}', [KeywordController::class, 'destroy'])->name('keywords.destroy');
+    Route::patch('/projects/{project}/keywords/{keyword}/status', [KeywordController::class, 'status'])->name('keywords.status');
+    Route::post('/projects/{project}/keywords/ranks', [KeywordController::class, 'checkRanks'])->middleware('throttle:6,1')->name('keywords.ranks');
 
     // SEO Plan tab: one screen per step
     Route::get('/projects/{project}/plan', [PlanController::class, 'index'])->name('plan.index');

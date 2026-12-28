@@ -59,7 +59,8 @@ class PlanController extends Controller
     private function researchView(Request $request, Project $project, ProjectStep $step): array
     {
         $R = \App\Modules\Keywords\Services\KeywordResearch::class;
-        $everything = collect($step->data['candidates'] ?? []);
+        $parked = $project->keywords()->where('status', 'not_targeting')->pluck('keyword')->map(fn ($k) => mb_strtolower($k))->flip();
+        $everything = collect($step->data['candidates'] ?? [])->reject(fn ($c) => $parked->has($c['keyword']));
         $topicWords = $R::topicWords($step->data['seeds'] ?? [], $everything->all());
         $everything = $everything->map(fn ($c) => $c + ['on_topic' => $R::onTopic($c, $topicWords)]);
         $topic = $request->query('topic') === 'off' ? 'off' : ($request->query('topic') === 'all' ? 'all' : 'on');
