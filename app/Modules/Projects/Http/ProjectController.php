@@ -12,16 +12,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use App\Support\Markets;
 use InvalidArgumentException;
 
 class ProjectController extends Controller
 {
-    public const COUNTRIES = [
-        'LK' => 'Sri Lanka', 'IN' => 'India', 'AE' => 'United Arab Emirates', 'GB' => 'United Kingdom',
-        'US' => 'United States', 'AU' => 'Australia', 'CA' => 'Canada', 'SG' => 'Singapore', 'MV' => 'Maldives',
-    ];
-
-    public const LANGUAGES = ['en' => 'English', 'si' => 'Sinhala', 'ta' => 'Tamil'];
+    /** Every country and language a project can target: see App\Support\Markets. */
+    public const LANGUAGES = Markets::LANGUAGES;
 
     public const PAGE_LIMITS = [100, 250, 500, 1000];
 
@@ -38,7 +35,7 @@ class ProjectController extends Controller
 
         return view('projects.index', [
             'projects' => $projects,
-            'countries' => self::COUNTRIES,
+            'countries' => Markets::countries(),
             'languages' => self::LANGUAGES,
             'pageLimits' => self::PAGE_LIMITS,
             'maxPages' => (int) config('crawler.max_pages', 1000),
@@ -52,8 +49,8 @@ class ProjectController extends Controller
 
         $input = $request->validate([
             'url' => ['required', 'string', 'max:2048'],
-            'country' => ['required', 'string', 'size:2'],
-            'language' => ['required', 'string', 'max:5'],
+            'country' => ['required', 'string', 'size:2', fn ($a, $v, $fail) => Markets::exists((string) $v) ? null : $fail('Choose a country from the list.')],
+            'language' => ['required', 'string', \Illuminate\Validation\Rule::in(array_keys(Markets::LANGUAGES))],
             'niche' => ['nullable', 'string', 'max:120'],
             'competitors' => ['nullable', 'array', 'max:5'],
             'competitors.*' => ['nullable', 'string', 'max:255'],

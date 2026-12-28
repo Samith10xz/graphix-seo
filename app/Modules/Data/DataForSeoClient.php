@@ -13,12 +13,6 @@ use RuntimeException;
  */
 class DataForSeoClient implements KeywordDataProvider
 {
-    /** ISO country code → DataForSEO location code. Extend as markets are added. */
-    private const LOCATIONS = [
-        'LK' => 2144, 'GB' => 2826, 'US' => 2840, 'AU' => 2036, 'CA' => 2124,
-        'AE' => 2784, 'IN' => 2356, 'SG' => 2702, 'MY' => 2458, 'QA' => 2634, 'SA' => 2682, 'NZ' => 2554,
-    ];
-
     public function competitors(string $domain, string $country, string $language, int $limit = 10): array
     {
         $result = $this->post('dataforseo_labs/google/competitors_domain/live', [[
@@ -61,7 +55,7 @@ class DataForSeoClient implements KeywordDataProvider
 
     private function location(string $country): int
     {
-        return self::LOCATIONS[strtoupper($country)]
+        return \App\Support\Markets::locationCode($country)
             ?? throw new RuntimeException("Country {$country} is not mapped to a DataForSEO location yet");
     }
 

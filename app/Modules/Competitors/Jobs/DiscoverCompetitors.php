@@ -44,29 +44,52 @@ class DiscoverCompetitors implements ShouldQueue
 
         if ($this->discover && $project->setting('suggest_competitors', true)) {
             try {
-                $added = 0;
-                foreach ($data->competitors($project->domain, $project->country, $project->language, 8) as $row) {
-                    if ($row['domain'] === $project->domain) {
-                        continue;
+                // Every market the project targets: the main one first, then the extra ones.
+                $markets = $project->markets();
+                $found = [];   // domain => [country => DataForSEO row]
+                $failed = [];  // country => error
+                foreach ($markets as $m) {
+                    try {
+                        foreach ($data->competitors($project->domain, $m['country'], $m['language'], 8) as $row) {
+                            if ($row['domain'] !== $project->domain) {
+                                $found[$row['domain']][$m['country']] = $row;
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        $failed[$m['country']] = $e;
                     }
-                    $added++;
-                    Competitor::updateOrCreate(
-                        ['project_id' => $project->id, 'domain' => $row['domain']],
-                        [
-                            'shared_keywords' => $row['shared_keywords'],
-                            'organic_keywords' => $row['organic_keywords'],
-                            'estimated_traffic' => $row['estimated_traffic'],
-                            'metrics_at' => now(),
-                        ],
-                    );
                 }
+                if (count($failed) === count($markets)) {
+                    throw reset($failed); // nothing worked: same handling as before (credit, login …)
+                }
+
+                $main = $project->country;
+                foreach ($found as $domain => $perMarket) {
+                    // Headline numbers from the main market when it has them, else the market where they overlap most.
+                    $best = $perMarket[$main] ?? collect($perMarket)->sortByDesc('shared_keywords')->first();
+                    $competitor = Competitor::firstOrNew(['project_id' => $project->id, 'domain' => $domain]);
+                    $competitor->fill([
+                        'shared_keywords' => $best['shared_keywords'],
+                        'organic_keywords' => $best['organic_keywords'],
+                        'estimated_traffic' => $best['estimated_traffic'],
+                        'metrics_at' => now(),
+                    ]);
+                    $competitor->metrics = array_merge($competitor->metrics ?? [], ['markets' => array_map(fn ($r) => [
+                        'shared_keywords' => $r['shared_keywords'], 'organic_keywords' => $r['organic_keywords'], 'estimated_traffic' => $r['estimated_traffic'],
+                    ], $perMarket)]);
+                    $competitor->save();
+                }
+                if ($failed) {
+                    $notice = 'No DataForSEO data for '.implode(', ', array_map(fn ($c) => \App\Support\Markets::name($c), array_keys($failed))).' this time; the other markets were checked.';
+                }
+
                 // DataForSEO answered but knows no competitors: the site ranks for too few searches in
-                // this market. Not an error, but the same backup search helps.
-                if ($added === 0) {
-                    $country = \App\Modules\Projects\Http\ProjectController::COUNTRIES[$project->country] ?? $project->country;
+                // these markets. Not an error, but the same backup search helps.
+                if ($found === []) {
+                    $where = implode(', ', array_map(fn ($m) => \App\Support\Markets::name($m['country']), $markets));
                     $notice = $this->findWithGemini($project, $finder,
-                        "DataForSEO has no ranking data for {$project->domain} in {$country} yet: the site ranks for too few Google searches there to match it with competitors.",
-                        'DataForSEO has no ranking data for this site in this country yet');
+                        "DataForSEO has no ranking data for {$project->domain} in {$where} yet: the site ranks for too few Google searches there to match it with competitors.",
+                        'DataForSEO has no ranking data for this site in these markets yet');
                 }
             } catch (Throwable $e) {
                 Log::warning('Competitor discovery skipped', ['project' => $project->id, 'error' => $e->getMessage()]);

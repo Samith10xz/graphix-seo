@@ -36,7 +36,7 @@ class GeminiCompetitorFinder
     public function find(Project $project, int $limit = 8): array
     {
         $keywords = $project->keywords()->orderByRaw('volume is null')->orderByDesc('volume')->limit(6)->pluck('keyword')->all();
-        $country = ProjectController::COUNTRIES[$project->country] ?? $project->country;
+        $country = \App\Support\Markets::name($project->country);
 
         $what = $keywords
             ? 'Search Google for each of these keywords as a searcher in '.$country.' would: '.implode('; ', $keywords).'.'

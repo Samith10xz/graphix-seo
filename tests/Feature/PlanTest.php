@@ -177,7 +177,7 @@ class PlanTest extends TestCase
         (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
 
         $this->assertSame(['rival.lk'], $project->competitors()->pluck('domain')->all());
-        $this->assertStringContainsString('DataForSEO has no ranking data for this site in this country yet', $step->refresh()->data['notice']);
+        $this->assertStringContainsString('DataForSEO has no ranking data for this site in these markets yet', $step->refresh()->data['notice']);
     }
 
     public function test_notice_says_why_gemini_backup_did_not_run(): void
