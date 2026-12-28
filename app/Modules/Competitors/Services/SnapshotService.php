@@ -17,6 +17,8 @@ class SnapshotService
      * @param  list<string>  $domains
      * @return array<string, array> snapshot per domain
      */
+    public const CONCURRENCY = 2;
+
     public function forDomains(array $domains): array
     {
         $urls = [];
@@ -25,7 +27,10 @@ class SnapshotService
         }
 
         $out = [];
-        foreach ($this->fetcher->many(array_keys($urls)) as $url => $res) {
+        // Two at a time: on the Hostinger PHP build (curl 8.23, OpenSSL 1.1.1w), downloading five
+        // different sites' large home pages at once crashes PHP outright (segfault), which kills the
+        // queued job without any error. Two or three at a time is safe; 16 sites take about 15 s.
+        foreach ($this->fetcher->configure(null, self::CONCURRENCY, 0)->many(array_keys($urls)) as $url => $res) {
             $out[$urls[$url]] = $this->summarise($url, $res);
         }
 
