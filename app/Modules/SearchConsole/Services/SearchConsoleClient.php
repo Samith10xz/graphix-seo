@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Google OAuth (read-only Search Console scope) and the Search Console API.
+ * Google OAuth (read-only Search Console and Analytics scopes) and the Search Console API.
  * Docs: developers.google.com/webmaster-tools/v1/api_reference_index
  */
 class SearchConsoleClient
@@ -15,7 +15,7 @@ class SearchConsoleClient
     public const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
     public const TOKEN_URL = 'https://oauth2.googleapis.com/token';
     public const API = 'https://www.googleapis.com/webmasters/v3';
-    public const SCOPES = 'openid email https://www.googleapis.com/auth/webmasters.readonly';
+    public const SCOPES = 'openid email https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/analytics.readonly';
 
     public static function configured(): bool
     {
@@ -86,7 +86,7 @@ class SearchConsoleClient
         ]);
         if ($r->failed() || ! $r->json('access_token')) {
             throw new RuntimeException($r->json('error') === 'invalid_grant'
-                ? 'Google access was revoked or expired. Connect Search Console again.'
+                ? 'Google access was revoked or expired. Connect with Google again.'
                 : 'Could not refresh Google access: '.$r->json('error', 'HTTP '.$r->status()));
         }
 

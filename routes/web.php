@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AuthController;
 use App\Modules\Competitors\Http\CompetitorController;
+use App\Modules\Analytics\Http\AnalyticsController;
 use App\Modules\Crawler\Http\ExplorerController;
+use App\Modules\Crawler\Http\StructureController;
 use App\Modules\Plan\Http\PlanController;
 use App\Modules\Keywords\Http\KeywordController;
 use App\Modules\Mcp\Http\OAuthController;
@@ -35,6 +37,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/projects/{project}/explorer', [ExplorerController::class, 'index'])->name('crawler.explorer');
     Route::get('/projects/{project}/issues', [ExplorerController::class, 'issues'])->name('crawler.issues');
+    Route::get('/projects/{project}/structure', [StructureController::class, 'index'])->name('crawler.structure');
 
     Route::get('/projects/{project}/keywords', [KeywordController::class, 'index'])->name('keywords.index');
     Route::post('/projects/{project}/keywords', [KeywordController::class, 'store'])->name('keywords.store');
@@ -59,6 +62,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/search-console/property', [SearchConsoleController::class, 'property'])->name('gsc.property');
     Route::post('/projects/{project}/search-console/sync', [SearchConsoleController::class, 'sync'])->middleware('throttle:6,1')->name('gsc.sync');
     Route::post('/projects/{project}/search-console/keywords', [SearchConsoleController::class, 'addKeywords'])->name('gsc.keywords');
+    Route::get('/projects/{project}/analytics', [AnalyticsController::class, 'index'])->name('ga4.index');
+    Route::post('/projects/{project}/analytics/property', [AnalyticsController::class, 'property'])->name('ga4.property');
+    Route::post('/projects/{project}/analytics/sync', [AnalyticsController::class, 'sync'])->middleware('throttle:6,1')->name('ga4.sync');
     Route::post('/projects/{project}/google/connect', [GoogleAuthController::class, 'connect'])->name('google.connect');
     Route::post('/projects/{project}/google/disconnect', [GoogleAuthController::class, 'disconnect'])->name('google.disconnect');
     Route::get('/google/callback', [GoogleAuthController::class, 'callback'])->name('google.callback');

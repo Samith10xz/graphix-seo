@@ -6,8 +6,10 @@
         'plan.index' => 'SEO Plan',
         'crawler.explorer' => 'Crawl Explorer',
         'crawler.issues' => 'Issues',
+        'crawler.structure' => 'Site Structure',
         'keywords.index' => 'Keywords',
         'gsc.index' => 'Search Console',
+        'ga4.index' => 'Analytics',
     ];
     $running = $project->crawls()->whereIn('status', ['queued', 'running'])->exists();
 @endphp

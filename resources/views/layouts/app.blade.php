@@ -22,10 +22,11 @@
         <div class="navlabel" title="{{ $project->domain }}">{{ $project->domain }}</div>
         <a class="nav {{ request()->routeIs('projects.show') ? 'on' : '' }}" href="{{ route('projects.show', $project) }}">Overview</a>
         <a class="nav {{ request()->routeIs('crawler.explorer') ? 'on' : '' }}" href="{{ route('crawler.explorer', $project) }}">Crawl Explorer</a>
-        <span class="nav lock">Site Structure · soon</span>
+        <a class="nav {{ request()->routeIs('crawler.structure') ? 'on' : '' }}" href="{{ route('crawler.structure', $project) }}">Site Structure</a>
         <a class="nav {{ request()->routeIs('crawler.issues') ? 'on' : '' }}" href="{{ route('crawler.issues', $project) }}">Issues</a>
         <a class="nav {{ request()->routeIs('keywords.*') ? 'on' : '' }}" href="{{ route('keywords.index', $project) }}">Keyword Tracker</a>
         <a class="nav {{ request()->routeIs('gsc.*') ? 'on' : '' }}" href="{{ route('gsc.index', $project) }}">Search Console</a>
+        <a class="nav {{ request()->routeIs('ga4.*') ? 'on' : '' }}" href="{{ route('ga4.index', $project) }}">Analytics</a>
 
         @php $planSteps = $project->steps()->where('enabled', true)->get(['id', 'key', 'name', 'status', 'position']); @endphp
         @if ($planSteps->isNotEmpty())
@@ -37,7 +38,7 @@
                 <a class="nav" href="{{ route('plan.index', $project) }}">+ {{ $planSteps->count() - 3 }} more steps</a>
             @endif
         @endif
-        <div class="navlabel">Coming in Phase 4</div>
+        <div class="navlabel">Coming next</div>
         <span class="nav lock">Link Building</span>
     @endisset
 
