@@ -27,21 +27,33 @@ class PageTypes
         return $mine !== null && $norm($mine) === $norm($google);
     }
 
+    /** Parenting, review and news sites: their pages are guides even when the address does not say /blog/. */
+    public const GUIDE_SITES = [
+        'babycentre.co.uk', 'babycenter.com', 'madeformums.com', 'motherandbaby.com', 'nct.org.uk', 'emmasdiary.co.uk', 'thebump.com',
+        'whattoexpect.com', 'verywellfamily.com', 'parents.com', 'babylist.com', 'scarymommy.com', 'nhs.uk', 'healthline.com',
+        'which.co.uk', 'goodhousekeeping.com', 'bbc.co.uk', 'theguardian.com', 'independent.co.uk', 'telegraph.co.uk', 'standard.co.uk',
+        'mirror.co.uk', 'thesun.co.uk', 'dailymail.co.uk', 'express.co.uk', 'metro.co.uk', 'timeout.com', 'forbes.com',
+        'businessinsider.com', 'vogue.co.uk', 'elle.com', 'harpersbazaar.com', 'cosmopolitan.com', 'glamourmagazine.co.uk',
+        'womanandhome.com', 'idealhome.co.uk', 'netmums.com', 'gurgle.com', 'bounty.com', 'tommys.org', 'medium.com',
+    ];
+
     public static function classify(?string $url): ?string
     {
         if (! $url) {
             return null;
         }
-        $host = preg_replace('/^www\./', '', mb_strtolower((string) parse_url($url, PHP_URL_HOST)));
+        $host = preg_replace('/^(www|m)\./', '', mb_strtolower((string) parse_url($url, PHP_URL_HOST)));
         $path = mb_strtolower(rtrim((string) parse_url($url, PHP_URL_PATH), '/'));
 
         return match (true) {
             (bool) preg_match('/(^|\.)(youtube\.com|youtu\.be|tiktok\.com|vimeo\.com)$/', $host) => 'video',
             (bool) preg_match('/(^|\.)(reddit\.com|quora\.com|mumsnet\.com|netmums\.com|stackexchange\.com)$/', $host) => 'forum',
             str_ends_with($host, 'wikipedia.org') => 'article',
+            (bool) array_filter(self::GUIDE_SITES, fn ($d) => $host === $d || str_ends_with($host, '.'.$d)) => 'article',
             $path === '' => 'home',
             (bool) preg_match('~/(products?|dp|itm|item|pd)/|/p/\d|-p\d{4,}|/gp/product~', $path.'/') => 'product',
-            (bool) preg_match('~/(blogs?|news|articles?|guides?|advice|inspiration|ideas|magazine|journal|stories|how-to|learn|tips|discover|editorial)(/|$)~', $path) => 'article',
+            (bool) preg_match('~/(blogs?|news|articles?|guides?|advice|inspiration|ideas|magazine|journal|stories|how-to|learn|tips|discover|editorial|reviews?|buying-guides?|features?|lifestyle|parenting|pregnancy|indybest|hello-baby|expert-advice)(/|$)~', $path) => 'article',
+            (bool) preg_match('~/(best-(?!sell)|top-\d+-|what-|how-|why-|when-)[^/]*$~', $path) => 'article',
             default => 'category',
         };
     }

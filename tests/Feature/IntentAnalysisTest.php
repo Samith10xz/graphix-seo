@@ -65,6 +65,10 @@ class IntentAnalysisTest extends TestCase
         $this->assertSame('article', PageTypes::classify('https://www.lucyandsam.com/blogs/news/best-organic-baby-clothes-uk'));
         $this->assertSame('home', PageTypes::classify('https://www.lucyandsam.com/'));
         $this->assertSame('forum', PageTypes::classify('https://www.mumsnet.com/talk/x'));
+        $this->assertSame('article', PageTypes::classify('https://www.madeformums.com/baby/newborn-essentials-checklist'));
+        $this->assertSame('article', PageTypes::classify('https://www.johnlewis.com/best-baby-monitors'));
+        $this->assertSame('category', PageTypes::classify('https://www.johnlewis.com/browse/baby-child/newborn-essentials'));
+        $this->assertSame('category', PageTypes::classify('https://www.next.co.uk/best-sellers'));
         $shops = [['url' => 'https://a.com/'], ['url' => 'https://b.com/'], ['url' => 'https://c.com/blog/x']];
         $this->assertSame('category', PageTypes::dominant($shops)['type'], 'shop home pages count as categories');
         $this->assertSame('home', PageTypes::dominant($shops, true)['type'], 'but not for a brand search');
