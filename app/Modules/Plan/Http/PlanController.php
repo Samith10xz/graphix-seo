@@ -4,6 +4,7 @@ namespace App\Modules\Plan\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Competitors\Jobs\DiscoverCompetitors;
+use App\Modules\Plan\Http\IntentAnalysisController;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Plan\Services\PlanService;
 use App\Modules\Projects\Http\ProjectController;
@@ -52,8 +53,55 @@ class PlanController extends Controller
             return view('plan.keyword_research', $data + $this->researchView($request, $project, $step));
         }
 
+        if ($step->key === 'intent_analysis') {
+            return view('plan.intent_analysis', $data + $this->intentView($request, $project));
+        }
+
         return view('plan.step', $data);
     }
+
+    /** Step 3: every targeted keyword with its intent, the kind of page Google ranks, and whether the site's page fits. */
+    private function intentView(Request $request, Project $project): array
+    {
+        $PT = \App\Modules\Keywords\Services\PageTypes::class;
+        $keywords = $project->keywords()->targeting()->get();
+        $top = \App\Modules\Keywords\Models\RankCheck::whereIn('keyword_id', $keywords->pluck('id'))->whereNotNull('top_results')
+            ->orderByDesc('checked_on')->get(['keyword_id', 'top_results'])->unique('keyword_id')->keyBy('keyword_id');
+
+        $all = $keywords->map(function ($k) use ($top, $PT) {
+            $google = $PT::dominant($top->get($k->id)?->top_results ?? []);
+            $url = $k->ranking_url ?: $k->target_url;
+            $mine = $PT::classify($url);
+            $check = match (true) {
+                $google['type'] === null => 'waiting',
+                $url === null => 'no_page',
+                $mine === $google['type'] => 'match',
+                default => 'mismatch',
+            };
+
+            return compact('k', 'google', 'url', 'mine', 'check');
+        });
+
+        $intent = array_key_exists((string) $request->query('intent'), IntentAnalysisController::INTENTS + ['none' => 1]) ? $request->query('intent') : null;
+        $check = array_key_exists((string) $request->query('check'), self::INTENT_CHECKS) ? $request->query('check') : null;
+        $rows = $all->filter(fn ($r) => (! $intent || ($intent === 'none' ? $r['k']->intent === null : $r['k']->intent === $intent)) && (! $check || $r['check'] === $check))
+            ->sortBy(fn ($r) => [['mismatch' => 0, 'no_page' => 1, 'waiting' => 2, 'match' => 3][$r['check']], -($r['k']->volume ?? 0)])->values();
+        $page = max(1, min((int) $request->query('page', 1), max(1, (int) ceil($rows->count() / 20))));
+        $paged = (new \Illuminate\Pagination\LengthAwarePaginator($rows->slice(($page - 1) * 20, 20)->values(), $rows->count(), 20, $page,
+            ['path' => $request->url()]))->appends($request->except('page'))->fragment('keywords');
+
+        return [
+            'rows' => $paged, 'intent' => $intent, 'check' => $check, 'total' => $all->count(),
+            'intentCounts' => collect(IntentAnalysisController::INTENTS)->map(fn ($l, $key) => [
+                'n' => $keywords->where('intent', $key)->count(), 'volume' => (int) $keywords->where('intent', $key)->sum('volume')])->all()
+                + ['none' => ['n' => $keywords->whereNull('intent')->count(), 'volume' => 0]],
+            'checkCounts' => collect(self::INTENT_CHECKS)->map(fn ($l, $key) => $all->where('check', $key)->count())->all(),
+            'googleTypes' => $all->pluck('google.type')->filter()->countBy()->sortDesc()->all(),
+            'waitingTasks' => $keywords->whereNotNull('rank_task_id')->count(),
+        ];
+    }
+
+    public const INTENT_CHECKS = ['mismatch' => 'Wrong page type', 'no_page' => 'No page yet', 'match' => 'Page type fits', 'waiting' => 'Waiting for Google'];
 
     /** Step 2: the candidate pool, filtered, sorted and paged on the server. */
     private function researchView(Request $request, Project $project, ProjectStep $step): array

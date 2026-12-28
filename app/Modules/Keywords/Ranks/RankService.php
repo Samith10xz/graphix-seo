@@ -28,10 +28,32 @@ class RankService
     /** @return int keywords queued */
     public function queueDue(Project $project): int
     {
-        $due = $project->keywords()->where('status', 'targeting')->where('track_rank', true)
+        return $this->queue($project, $this->free($project)
             ->where(fn ($q) => $q->whereNull('ranked_on')->orWhere('ranked_on', '<=', now()->subDays(self::EVERY_DAYS - 1)->toDateString()))
-            ->where(fn ($q) => $q->whereNull('rank_task_id')->orWhere('rank_task_at', '<', now()->subHours(self::TASK_EXPIRES_HOURS)))
-            ->pluck('keyword', 'id')->all();
+            ->pluck('keyword', 'id')->all());
+    }
+
+    /**
+     * Check now every targeted keyword whose last check has no top-10 results saved (checks from before
+     * they were kept), so Intent Analysis can see what kind of page Google ranks. @return int keywords queued
+     */
+    public function queueForTopResults(Project $project): int
+    {
+        return $this->queue($project, $this->free($project)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('rank_checks')->whereColumn('rank_checks.keyword_id', 'keywords.id')->whereNotNull('top_results'))
+            ->pluck('keyword', 'id')->all());
+    }
+
+    /** Targeted, tracked keywords with no search waiting in the queue. */
+    private function free(Project $project)
+    {
+        return $project->keywords()->where('status', 'targeting')->where('track_rank', true)
+            ->where(fn ($q) => $q->whereNull('rank_task_id')->orWhere('rank_task_at', '<', now()->subHours(self::TASK_EXPIRES_HOURS)));
+    }
+
+    /** @param array<int,string> $due keyword id => phrase */
+    private function queue(Project $project, array $due): int
+    {
         if ($due === []) {
             return 0;
         }
@@ -100,8 +122,10 @@ class RankService
         [$position, $url] = self::findPosition($keyword->project->domain, $items);
         $features = array_values(array_unique(array_filter(array_map(fn ($i) => $i['type'] !== 'organic' ? $i['type'] : null, $items))));
         $today = now()->toDateString();
+        $top = array_values(array_map(fn ($i) => ['rank' => $i['rank'], 'domain' => $i['domain'], 'url' => self::cleanUrl($i['url'])],
+            array_slice(array_values(array_filter($items, fn ($i) => $i['type'] === 'organic')), 0, 10)));
         RankCheck::updateOrCreate(['keyword_id' => $keyword->id, 'checked_on' => $today, 'device' => self::DEVICE],
-            ['position' => $position, 'ranking_url' => $url, 'serp_features' => $features]);
+            ['position' => $position, 'ranking_url' => $url, 'serp_features' => $features, 'top_results' => $top]);
         $keyword->update([
             'position_prev' => $keyword->ranked_on && $keyword->ranked_on->toDateString() !== $today ? $keyword->position : $keyword->position_prev,
             'position' => $position, 'ranking_url' => $url, 'ranked_on' => $today,

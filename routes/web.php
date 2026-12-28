@@ -59,6 +59,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/projects/{project}/plan', [PlanController::class, 'index'])->name('plan.index');
     Route::get('/projects/{project}/plan/{key}', [PlanController::class, 'show'])->name('plan.show');
     Route::post('/projects/{project}/plan/keyword_research/research', [KeywordResearchController::class, 'research'])->middleware('throttle:6,1')->name('research.run');
+    Route::post('/projects/{project}/plan/intent_analysis/analyse', [\App\Modules\Plan\Http\IntentAnalysisController::class, 'analyse'])->middleware('throttle:6,1')->name('intent.analyse');
+    Route::post('/projects/{project}/plan/intent_analysis/keywords', [\App\Modules\Plan\Http\IntentAnalysisController::class, 'update'])->name('intent.update');
     Route::post('/projects/{project}/plan/keyword_research/choose', [KeywordResearchController::class, 'choose'])->name('research.choose');
     Route::post('/projects/{project}/plan/{key}/approve', [PlanController::class, 'approve'])->name('plan.approve');
     Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');
