@@ -76,6 +76,31 @@ class ProjectService
         return $crawl;
     }
 
+    /**
+     * Start the crawls that are due: projects whose crawl settings say weekly or monthly and whose
+     * last crawl started that long ago (an hour's slack, so the hourly check never slips a day).
+     *
+     * @return list<int> ids of the projects that got a crawl
+     */
+    public function startScheduledCrawls(): array
+    {
+        $days = ['weekly' => 7, 'monthly' => 30];
+        $started = [];
+        foreach (Project::query()->get() as $project) {
+            $schedule = $project->setting('crawl.schedule', 'off');
+            if (! isset($days[$schedule]) || $project->crawls()->whereIn('status', ['queued', 'running'])->exists()) {
+                continue;
+            }
+            $last = $project->crawls()->latest('id')->value('created_at');
+            if (! $last || \Illuminate\Support\Carbon::parse($last)->lte(now()->subDays($days[$schedule])->addHour())) {
+                $this->startCrawl($project);
+                $started[] = $project->id;
+            }
+        }
+
+        return $started;
+    }
+
     public static function normalizeUrl(string $url): string
     {
         $url = trim($url);

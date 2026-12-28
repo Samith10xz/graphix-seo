@@ -28,6 +28,8 @@ class CrawlIngestService
                         'status_code' => $p['status'] ?? null,
                         'indexable' => (bool) ($p['indexable'] ?? true),
                         'canonical' => isset($p['canonical']) ? mb_substr($p['canonical'], 0, 2048) : null,
+                        'redirect_to' => ! empty($p['redirect']) && isset($p['final_url']) ? mb_substr($p['final_url'], 0, 2048) : null,
+                        'custom' => $p['custom'] ?? null,
                         'title' => isset($p['title']) ? mb_substr($p['title'], 0, 1024) : null,
                         'meta_description' => isset($p['description']) ? mb_substr($p['description'], 0, 10_000) : null,
                         'h1' => $p['h1'] ?? [],

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Page extends Model
 {
     protected $fillable = [
-        'crawl_id', 'url', 'url_hash', 'status_code', 'indexable', 'canonical', 'title', 'meta_description',
+        'crawl_id', 'url', 'url_hash', 'status_code', 'indexable', 'canonical', 'redirect_to', 'custom', 'title', 'meta_description',
         'h1', 'headings', 'word_count', 'depth', 'inlinks', 'outlinks', 'load_ms', 'size_kb',
         'schema_types', 'images', 'ai_signals', 'body_text', 'seo_score', 'ai_score',
     ];
@@ -20,7 +20,7 @@ class Page extends Model
     {
         return [
             'indexable' => 'boolean', 'h1' => 'array', 'headings' => 'array', 'schema_types' => 'array',
-            'images' => 'array', 'ai_signals' => 'array',
+            'images' => 'array', 'ai_signals' => 'array', 'custom' => 'array',
         ];
     }
 

@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Modules\Analytics\Jobs\SyncAnalytics;
 use App\Modules\Analytics\Services\AnalyticsClient;
 use App\Modules\Analytics\Services\AnalyticsReport;
+use App\Modules\Crawler\Services\CrawlCompare;
+use App\Modules\Crawler\Services\ElementViews;
 use App\Modules\Crawler\Services\SiteStructure;
 use App\Modules\Mcp\Tools\Concerns\ToolHelpers;
 use App\Modules\Projects\Http\ProjectController;
@@ -19,7 +21,7 @@ class InsightTools
 {
     use ToolHelpers;
 
-    public function __construct(private SiteStructure $structure, private AnalyticsReport $analytics) {}
+    public function __construct(private SiteStructure $structure, private AnalyticsReport $analytics, private CrawlCompare $compare, private ElementViews $views) {}
 
     public function definitions(): array
     {
@@ -31,6 +33,20 @@ class InsightTools
                 'The site as a folder tree from the latest finished crawl. Without path: totals, pages per click depth, orphan pages (no internal links in), the deepest pages and the top-level sections with broken, redirect, noindex and issue counts. With path (e.g. /blog): that branch and its direct sub-folders, so you can walk down the tree.',
                 ['project' => $project, 'path' => ['type' => 'string', 'description' => 'A branch path from an earlier answer, e.g. /collections or shop.example.com']],
                 ['project'], $read),
+
+            $this->tool('compare_crawls', 'Compare crawls',
+                'What changed between the latest finished crawl and the one before (or two given crawl ids): new and removed pages, status, title, description, canonical and indexability changes, and new and fixed issues. Lists are capped by limit.',
+                ['project' => $project, 'crawl' => ['type' => 'integer', 'description' => 'Newer crawl id (default: latest finished)'],
+                    'with' => ['type' => 'integer', 'description' => 'Older crawl id (default: the finished crawl before it)'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Rows per list (default 25)']],
+                ['project'], $read),
+
+            $this->tool('explore_crawl', 'Explore crawl by element',
+                'The latest finished crawl seen one element at a time, like a desktop crawler\'s tabs. view: '.implode(', ', array_keys(ElementViews::VIEWS)).'. Without filter, returns the filters with their counts; with filter, the matching rows (e.g. view=titles filter=duplicate, view=images filter=missing_alt, view=links filter=broken, view=canonicals filter=target_not_ok).',
+                ['project' => $project, 'view' => ['type' => 'string', 'enum' => array_keys(ElementViews::VIEWS)],
+                    'filter' => ['type' => 'string', 'description' => 'A filter key from the first answer, or "all"'],
+                    'search' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Rows (default 50)']],
+                ['project', 'view'], $read),
 
             $this->tool('get_analytics', 'Get Google Analytics',
                 'Google Analytics 4 for the project: organic sessions, key events, conversion rate and revenue for the last 28 days against the 28 before, and the top organic landing pages with their Search Console clicks, impressions and position. Also says whether Analytics is connected.',
@@ -54,6 +70,8 @@ class InsightTools
         return match ($name) {
             'get_site_structure' => $this->siteStructure($user, $args),
             'get_analytics' => $this->getAnalytics($user, $args),
+            'compare_crawls' => $this->compareCrawls($user, $args),
+            'explore_crawl' => $this->exploreCrawl($user, $args),
             'sync_analytics' => $this->syncAnalytics($user, $args),
             default => throw new ToolError("Unknown tool: {$name}"),
         };
@@ -106,6 +124,65 @@ class InsightTools
         }
 
         return null;
+    }
+
+    private function compareCrawls(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $done = $project->crawls()->where('status', 'done');
+        $now = isset($args['crawl']) ? (clone $done)->find((int) $args['crawl']) : (clone $done)->latest('id')->first();
+        if (! $now) {
+            throw new ToolError(isset($args['crawl']) ? "Crawl {$args['crawl']} is not a finished crawl of this project." : 'No finished crawl yet.');
+        }
+        $before = isset($args['with']) ? (clone $done)->find((int) $args['with']) : CrawlCompare::previous($now);
+        if (! $before || $before->id === $now->id) {
+            throw new ToolError('There is no earlier finished crawl to compare with. Start another crawl first.');
+        }
+        if ($before->id > $now->id) {
+            [$now, $before] = [$before, $now];
+        }
+
+        return $this->compare->compare($now, $before, $this->intArg($args, 'limit', 25, 1, 200));
+    }
+
+    private function exploreCrawl(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $crawl = ProjectController::latestFinished($project);
+        if (! $crawl) {
+            throw new ToolError('No finished crawl yet. Use start_crawl, then crawl_status.');
+        }
+        $view = $this->oneOf($args, 'view', array_keys(ElementViews::VIEWS)) ?? throw new ToolError('view is required.');
+        $search = trim((string) ($args['search'] ?? ''));
+        $limit = $this->intArg($args, 'limit', 50, 1, 200);
+        $filter = (string) ($args['filter'] ?? '');
+
+        if ($view === 'links') {
+            $counts = $this->views->linkCounts($crawl);
+            if ($filter === '') {
+                return ['crawl_id' => $crawl->id, 'view' => $view, 'filters' => ElementViews::LINK_FILTERS, 'counts' => $counts];
+            }
+            if ($filter !== 'all' && ! isset(ElementViews::LINK_FILTERS[$filter])) {
+                throw new ToolError('filter must be one of: all, '.implode(', ', array_keys(ElementViews::LINK_FILTERS)));
+            }
+            $rows = $this->views->linkQuery($crawl, $filter, $search)->orderBy('links.id')->limit($limit)->get()
+                ->map(fn ($l) => ['found_on' => $l->from_url, 'link_to' => $l->to_url, 'anchor' => $l->anchor, 'status' => $l->status, 'internal' => (bool) $l->internal, 'nofollow' => (bool) $l->nofollow]);
+
+            return ['crawl_id' => $crawl->id, 'view' => $view, 'filter' => $filter, 'total' => $counts[$filter] ?? null, 'rows' => $rows->all()];
+        }
+
+        $built = $this->views->build($crawl, $view, (array) ($crawl->state['options']['rules'] ?? []));
+        if ($filter === '') {
+            return ['crawl_id' => $crawl->id, 'view' => $view, 'columns' => $built['columns'], 'filters' => $built['filters'],
+                'counts' => ElementViews::select($built, 'all', '', null, 'asc')['counts']];
+        }
+        if ($filter !== 'all' && ! isset($built['filters'][$filter])) {
+            throw new ToolError('filter must be one of: all, '.implode(', ', array_keys($built['filters'])));
+        }
+        $picked = ElementViews::select($built, $filter, $search, null, 'asc');
+
+        return ['crawl_id' => $crawl->id, 'view' => $view, 'filter' => $filter, 'total' => count($picked['rows']),
+            'rows' => array_map(fn ($r) => ['url' => $r['url']] + $r['cells'], array_slice($picked['rows'], 0, $limit))];
     }
 
     private function getAnalytics(User $user, array $args): array
