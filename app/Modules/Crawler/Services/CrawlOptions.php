@@ -11,7 +11,7 @@ use App\Modules\Projects\Models\Project;
  */
 final class CrawlOptions
 {
-    public const SPEEDS = ['gentle' => 'Gentle (1 page at a time, 1s pause)', 'normal' => 'Normal', 'fast' => 'Fast (sites you manage)'];
+    public const SPEEDS = ['gentle' => 'Gentle (1 page at a time, 1s pause)', 'normal' => 'Normal', 'fast' => 'Fast (shorter pauses, sites you manage)'];
 
     public const AGENTS = [
         'bot' => 'Graphix SEO bot',
@@ -51,7 +51,8 @@ final class CrawlOptions
     {
         return match ($speed) {
             'gentle' => [1, 1000],
-            'fast' => [max(5, (int) config('crawler.concurrency', 5) * 2), 100],
+            // Not above 5 at once: more parallel downloads can crash PHP on shared hosting.
+            'fast' => [min(5, max(1, (int) config('crawler.concurrency', 5))), 100],
             default => [(int) config('crawler.concurrency', 5), (int) config('crawler.delay_ms', 300)],
         };
     }
