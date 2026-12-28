@@ -257,7 +257,9 @@ class PlanTest extends TestCase
 
         $this->assertSame('approved', $step->fresh()->status);
         $next = $project->steps()->where('key', 'keyword_research')->firstOrFail();
-        $this->assertSame('review', $next->status); // manual step: open for notes straight away
+        $this->assertSame('generating', $next->status); // keyword research starts by itself
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Modules\Keywords\Jobs\ResearchKeywords::class);
+        $next->update(['status' => ProjectStep::REVIEW]);
 
         $this->post("/projects/{$project->id}/plan/keyword_research/notes", ['notes' => 'Seed list agreed with client.'])->assertRedirect();
         $this->assertSame('Seed list agreed with client.', $next->fresh()->notes);

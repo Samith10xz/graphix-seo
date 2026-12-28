@@ -48,7 +48,43 @@ class PlanController extends Controller
             ]);
         }
 
+        if ($step->key === 'keyword_research') {
+            return view('plan.keyword_research', $data + $this->researchView($request, $project, $step));
+        }
+
         return view('plan.step', $data);
+    }
+
+    /** Step 2: the candidate pool, filtered, sorted and paged on the server. */
+    private function researchView(Request $request, Project $project, ProjectStep $step): array
+    {
+        $all = collect($step->data['candidates'] ?? []);
+        $tracked = $project->keywords()->pluck('keyword')->map(fn ($k) => mb_strtolower($k))->flip();
+        $verdict = array_key_exists((string) $request->query('verdict'), \App\Modules\Keywords\Services\KeywordResearch::VERDICTS) ? $request->query('verdict') : null;
+        $source = array_key_exists((string) $request->query('source'), \App\Modules\Keywords\Services\KeywordResearch::SOURCES) ? $request->query('source') : null;
+        $intent = in_array($request->query('intent'), ['informational', 'commercial', 'transactional', 'navigational'], true) ? $request->query('intent') : null;
+        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        $sort = in_array($request->query('sort'), ['score', 'volume', 'difficulty', 'rank'], true) ? $request->query('sort') : 'score';
+
+        $rows = $all->filter(fn ($c) => (! $verdict || $c['verdict'] === $verdict) && (! $source || in_array($source, $c['sources'], true))
+            && (! $intent || $c['intent'] === $intent) && ($q === '' || str_contains($c['keyword'], $q)));
+        $rows = $sort === 'difficulty' || $sort === 'rank'
+            ? $rows->sortBy(fn ($c) => $c[$sort] ?? PHP_INT_MAX)
+            : $rows->sortByDesc(fn ($c) => $c[$sort] ?? -1);
+        $page = max(1, (int) $request->query('page', 1));
+        $paged = new \Illuminate\Pagination\LengthAwarePaginator($rows->slice(($page - 1) * 50, 50)->values(), $rows->count(), 50, $page,
+            ['path' => $request->url(), 'query' => $request->query()]);
+
+        return [
+            'rows' => $paged, 'tracked' => $tracked, 'verdict' => $verdict, 'source' => $source, 'intent' => $intent, 'search' => $q, 'sort' => $sort,
+            'counts' => [
+                'all' => $all->count(),
+                'verdict' => $all->countBy('verdict')->all(),
+                'source' => collect(array_keys(\App\Modules\Keywords\Services\KeywordResearch::SOURCES))->mapWithKeys(fn ($s) => [$s => $all->filter(fn ($c) => in_array($s, $c['sources'], true))->count()])->all(),
+            ],
+            'mapCount' => $project->keywords()->count(),
+            'defaultSeeds' => $step->data['seeds'] ?? app(\App\Modules\Keywords\Services\KeywordResearch::class)->defaultSeeds($project),
+        ];
     }
 
     public function approve(Request $request, Project $project, string $key): RedirectResponse

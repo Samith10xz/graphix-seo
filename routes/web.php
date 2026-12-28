@@ -7,6 +7,7 @@ use App\Modules\Analytics\Http\AnalyticsController;
 use App\Modules\Crawler\Http\CrawlSettingsController;
 use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Crawler\Http\StructureController;
+use App\Modules\Plan\Http\KeywordResearchController;
 use App\Modules\Plan\Http\PlanController;
 use App\Modules\Projects\Http\ProjectSettingsController;
 use App\Modules\Keywords\Http\KeywordController;
@@ -55,6 +56,8 @@ Route::middleware('auth')->group(function () {
     // SEO Plan tab: one screen per step
     Route::get('/projects/{project}/plan', [PlanController::class, 'index'])->name('plan.index');
     Route::get('/projects/{project}/plan/{key}', [PlanController::class, 'show'])->name('plan.show');
+    Route::post('/projects/{project}/plan/keyword_research/research', [KeywordResearchController::class, 'research'])->middleware('throttle:6,1')->name('research.run');
+    Route::post('/projects/{project}/plan/keyword_research/choose', [KeywordResearchController::class, 'choose'])->name('research.choose');
     Route::post('/projects/{project}/plan/{key}/approve', [PlanController::class, 'approve'])->name('plan.approve');
     Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');
     Route::post('/projects/{project}/plan/{key}/notes', [PlanController::class, 'notes'])->name('plan.notes');
