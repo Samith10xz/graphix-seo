@@ -118,7 +118,7 @@ class KeywordResearchTest extends TestCase
         $this->get("/projects/{$this->project->id}/plan/keyword_research")->assertOk()
             ->assertSee('baby sleeping bag')->assertSee('40,500')->assertSee('Quick win')->assertDontSee('primark baby clothes');
         $this->get("/projects/{$this->project->id}/plan/keyword_research?verdict=long_game")->assertOk()
-            ->assertSee('gender neutral baby clothes')->assertDontSee('baby sleeping bag');
+            ->assertSee('gender neutral baby clothes')->assertDontSee('40,500');
     }
 
     public function test_off_topic_keywords_from_big_general_rivals_are_set_aside(): void
