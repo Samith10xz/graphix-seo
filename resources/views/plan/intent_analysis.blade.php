@@ -143,7 +143,7 @@
                     <td class="url" style="white-space:normal;word-break:break-all;max-width:230px">@if ($r['url']){{ Ui::path($r['url']) }}<div class="muted xs">{{ PageTypes::LABELS[$r['mine']] ?? '' }}</div>@else<span class="muted">—</span>@endif</td>
                     <td class="small" style="white-space:normal;min-width:150px">
                         @switch($r['check'])
-                            @case('match')<span style="color:#166534">✓ Fits</span>@break
+                            @case('match')<span style="color:#166534">✓ {{ $k->position !== null && $k->position <= 10 && $k->ranking_url ? 'On page 1' : 'Fits' }}</span>@break
                             @case('mismatch')<span style="color:#B91C1C;font-weight:600">✕ Wrong page type</span><div class="xs muted">Google wants {{ PageTypes::ADVICE[$g['type']] }}</div>@break
                             @case('no_page')<span style="color:#B45309;font-weight:600">No page yet</span><div class="xs muted">Build {{ PageTypes::ADVICE[$g['type']] }}</div>@break
                             @default<span class="muted xs">Waiting for Google</span>
