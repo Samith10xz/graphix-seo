@@ -20,9 +20,9 @@ class RankTrackingTest extends TestCase
 
     private Project $project;
 
-    private array $posted = [];
+    public array $posted = [];
 
-    private array $results = [];
+    public array $results = [];
 
     protected function setUp(): void
     {
