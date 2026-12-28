@@ -121,6 +121,25 @@ class KeywordResearchTest extends TestCase
             ->assertSee('gender neutral baby clothes')->assertDontSee('baby sleeping bag');
     }
 
+    public function test_off_topic_keywords_from_big_general_rivals_are_set_aside(): void
+    {
+        $this->assertSame('marksandspencer', KeywordResearch::squash('Marks & Spencer'));
+        $topic = KeywordResearch::topicWords(['organic baby clothes'], []);
+        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'babies sleepsuits', 'sources' => ['competitor']], $topic));
+        $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'marks & spencer near me', 'sources' => ['competitor']], $topic));
+        $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'lego', 'sources' => ['competitor']], $topic));
+        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'lucy and sam', 'sources' => ['search_console']], $topic));
+
+        $row = fn ($k, $v, $src) => ['keyword' => $k, 'volume' => $v, 'difficulty' => 10, 'cpc' => null, 'intent' => null, 'rank' => null, 'url' => null,
+            'competitors' => [], 'gsc_clicks' => null, 'gsc_position' => null, 'sources' => [$src]] + KeywordResearch::score($v, 10);
+        $this->step->update(['data' => ['seeds' => ['organic baby clothes'], 'market' => ['country' => 'GB', 'language' => 'en'], 'generated_at' => now()->toIso8601String(),
+            'candidates' => [$row('shops near me', 1830000, 'competitor'), $row('organic baby sleepsuits', 880, 'competitor'), $row('lego', 1220000, 'competitor')]]]);
+
+        $url = "/projects/{$this->project->id}/plan/keyword_research";
+        $this->get($url)->assertOk()->assertSee('organic baby sleepsuits')->assertDontSee('shops near me')->assertDontSee('>lego<', false)->assertSee('Off topic');
+        $this->get("{$url}?topic=off")->assertOk()->assertSee('shops near me')->assertDontSee('organic baby sleepsuits');
+    }
+
     public function test_chosen_keywords_join_the_map_with_their_numbers_and_approval_needs_ten(): void
     {
         (new ResearchKeywords($this->step->id))->handle(new KeywordResearch($this->provider()));
