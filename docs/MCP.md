@@ -35,6 +35,7 @@ claude.ai → Settings → Connectors → **Add custom connector** → name `Gra
 | `compare_crawls` | What changed since the previous crawl: new and removed pages, status / title / description / canonical / indexability changes, new and fixed issues |
 | `explore_crawl` | The crawl by element (codes, titles, descriptions, headings, images, canonicals, links, schema, custom): filters with counts, then the matching rows |
 | `get_competitor_keywords` | For one competitor and market: keywords you both rank for (with both positions), or the gap where only they rank |
+| `get_keyword_research` / `run_keyword_research` / `add_research_keywords` | SEO plan step 2: scored candidate keywords (quick wins, strong, long game), run it again with seeds, add chosen ones to the Keyword Map |
 | `set_project_markets` | Change the main country / language and up to 5 extra markets; optionally re-run Competitor Analysis |
 | `get_analytics` | Google Analytics 4: organic sessions, key events, conversion rate and revenue vs the 28 days before, and organic landing pages with their Search Console clicks |
 | `sync_analytics` | Pull the latest Google Analytics data now (it also syncs daily) |
