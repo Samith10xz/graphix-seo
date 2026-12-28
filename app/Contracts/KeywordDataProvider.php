@@ -27,4 +27,19 @@ interface KeywordDataProvider
      *     rank:?int, url:?string, other_rank:?int, other_url:?string}> rank/url belong to $domain
      */
     public function domainKeywords(string $domain, string $other, bool $shared, string $country, string $language, int $limit = 100): array;
+
+    /**
+     * Keyword ideas around seed phrases, most searched first.
+     *
+     * @param  list<string>  $seeds
+     * @return list<array{keyword:string, volume:?int, difficulty:?int, cpc:?float, intent:?string}>
+     */
+    public function keywordIdeas(array $seeds, string $country, string $language, int $limit = 300): array;
+
+    /**
+     * Keywords $domain already ranks for, with its position and page, most searched first.
+     *
+     * @return list<array{keyword:string, volume:?int, difficulty:?int, cpc:?float, intent:?string, rank:?int, url:?string}>
+     */
+    public function rankedKeywords(string $domain, string $country, string $language, int $limit = 300): array;
 }

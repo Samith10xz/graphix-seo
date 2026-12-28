@@ -56,6 +56,23 @@ class InsightTools
                     'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 50']],
                 ['project', 'competitor'], ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true]),
 
+            $this->tool('get_keyword_research', 'Get keyword research',
+                'SEO plan step 2: the candidate keywords found for the project (DataForSEO ideas, current rankings, competitor gaps, Search Console), with searches/month, difficulty, opportunity score (√volume × (100 − KD) ÷ 10), verdict (quick_win, strong, long_game), intent, current position and whether each is already in the Keyword Map. Filter by verdict, source or a search word.',
+                ['project' => $project, 'verdict' => ['type' => 'string', 'enum' => array_keys(\App\Modules\Keywords\Services\KeywordResearch::VERDICTS)],
+                    'source' => ['type' => 'string', 'enum' => array_keys(\App\Modules\Keywords\Services\KeywordResearch::SOURCES)],
+                    'search' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Default 50']],
+                ['project'], $read),
+
+            $this->tool('run_keyword_research', 'Run keyword research',
+                'Start SEO plan step 2\'s keyword research again (about a minute; then get_keyword_research). Optional seed phrases (up to 20) and words to leave out. Costs a few cents of DataForSEO credit. Owners and managers only.',
+                ['project' => $project, 'seeds' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 20], 'exclude' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 50]],
+                ['project'], ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false, 'openWorldHint' => true]),
+
+            $this->tool('add_research_keywords', 'Add researched keywords to the Keyword Map',
+                'Add keywords from get_keyword_research to the Keyword Map (keyword tracker) with their volume, difficulty, CPC and intent. Use the exact keywords from get_keyword_research. Owners and managers only.',
+                ['project' => $project, 'keywords' => ['type' => 'array', 'items' => ['type' => 'string'], 'minItems' => 1, 'maxItems' => 200]],
+                ['project', 'keywords'], ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]),
+
             $this->tool('set_project_markets', 'Set project markets',
                 'Change where the project wants to rank: the main country and language (used for keyword volumes) and up to 5 extra markets. Competitor Analysis looks for competitors in every market. Countries are two-letter codes (GB, US, DE, AE …); a missing language uses the country\'s usual one. extra_markets replaces the whole list ([] removes them). Owners and managers only.',
                 ['project' => $project, 'country' => ['type' => 'string', 'description' => 'Main market, e.g. GB'], 'language' => ['type' => 'string', 'enum' => array_keys(\App\Support\Markets::LANGUAGES)],
@@ -88,6 +105,9 @@ class InsightTools
             'compare_crawls' => $this->compareCrawls($user, $args),
             'set_project_markets' => $this->setMarkets($user, $args),
             'get_competitor_keywords' => $this->competitorKeywords($user, $args),
+            'get_keyword_research' => $this->keywordResearch($user, $args),
+            'run_keyword_research' => $this->runResearch($user, $args),
+            'add_research_keywords' => $this->addResearch($user, $args),
             'explore_crawl' => $this->exploreCrawl($user, $args),
             'sync_analytics' => $this->syncAnalytics($user, $args),
             default => throw new ToolError("Unknown tool: {$name}"),
@@ -141,6 +161,76 @@ class InsightTools
         }
 
         return null;
+    }
+
+    private function researchStep(\App\Modules\Projects\Models\Project $project): \App\Modules\Plan\Models\ProjectStep
+    {
+        $step = $project->steps()->where('key', 'keyword_research')->first();
+        if (! $step || $step->status === \App\Modules\Plan\Models\ProjectStep::LOCKED) {
+            throw new ToolError('Keyword Research is locked: approve Competitor Analysis first (see get_plan).');
+        }
+
+        return $step;
+    }
+
+    private function keywordResearch(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $step = $this->researchStep($project);
+        $data = $step->data ?? [];
+        if ($step->status === \App\Modules\Plan\Models\ProjectStep::GENERATING) {
+            return ['status' => 'generating', 'message' => 'Research is running. Ask again in a minute.'];
+        }
+        $verdict = $this->oneOf($args, 'verdict', array_keys(\App\Modules\Keywords\Services\KeywordResearch::VERDICTS));
+        $source = $this->oneOf($args, 'source', array_keys(\App\Modules\Keywords\Services\KeywordResearch::SOURCES));
+        $q = mb_strtolower(trim((string) ($args['search'] ?? '')));
+        $tracked = $project->keywords()->pluck('keyword')->map(fn ($k) => mb_strtolower($k))->flip();
+        $rows = collect($data['candidates'] ?? [])->filter(fn ($c) => (! $verdict || $c['verdict'] === $verdict)
+            && (! $source || in_array($source, $c['sources'], true)) && ($q === '' || str_contains($c['keyword'], $q)));
+
+        return [
+            'status' => $step->status, 'market' => $data['market'] ?? null, 'generated_at' => $data['generated_at'] ?? null,
+            'seeds' => $data['seeds'] ?? [], 'problems' => $data['problems'] ?? [], 'total' => count($data['candidates'] ?? []),
+            'matching' => $rows->count(), 'keyword_map_size' => $project->keywords()->count(),
+            'keywords' => $rows->take($this->intArg($args, 'limit', 50, 1, 200))->map(fn ($c) => [
+                'keyword' => $c['keyword'], 'volume' => $c['volume'], 'difficulty' => $c['difficulty'], 'score' => $c['score'], 'verdict' => $c['verdict'],
+                'intent' => $c['intent'], 'your_position' => $c['rank'], 'your_page' => $c['url'], 'sources' => $c['sources'],
+                'competitors' => $c['competitors'], 'in_keyword_map' => isset($tracked[$c['keyword']]),
+            ])->values()->all(),
+        ];
+    }
+
+    private function runResearch(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $this->requireManager($user, $project);
+        $step = $this->researchStep($project);
+        $clean = fn ($list) => array_values(array_unique(array_filter(array_map(fn ($s) => mb_strtolower(trim((string) $s)), (array) $list))));
+        $data = $step->data ?? [];
+        if (array_key_exists('seeds', $args)) {
+            $data['seeds'] = array_slice($clean($args['seeds']), 0, \App\Modules\Keywords\Services\KeywordResearch::MAX_SEEDS);
+        }
+        if (array_key_exists('exclude', $args)) {
+            $data['exclude'] = array_slice($clean($args['exclude']), 0, 50);
+        }
+        $step->update(['status' => \App\Modules\Plan\Models\ProjectStep::GENERATING, 'data' => $data]);
+        \App\Modules\Keywords\Jobs\ResearchKeywords::dispatch($step->id);
+
+        return ['started' => true, 'message' => 'Keyword research started. Call get_keyword_research in about a minute.'];
+    }
+
+    private function addResearch(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $this->requireManager($user, $project);
+        $step = $this->researchStep($project);
+        try {
+            $r = \App\Modules\Keywords\Services\KeywordResearch::addToMap($project, $step->data['candidates'] ?? [], (array) ($args['keywords'] ?? []), app(\App\Modules\Keywords\Services\KeywordService::class));
+        } catch (\InvalidArgumentException $e) {
+            throw new ToolError($e->getMessage());
+        }
+
+        return $r + ['keyword_map_size' => $project->keywords()->count()];
     }
 
     private function competitorKeywords(User $user, array $args): array

@@ -78,6 +78,51 @@ class DataForSeoClient implements KeywordDataProvider
         ])->filter(fn ($k) => $k['keyword'] !== '')->values()->all();
     }
 
+    public function keywordIdeas(array $seeds, string $country, string $language, int $limit = 300): array
+    {
+        $seeds = array_values(array_unique(array_filter(array_map(fn ($s) => mb_strtolower(trim($s)), $seeds))));
+        if ($seeds === []) {
+            return [];
+        }
+        $result = $this->post('dataforseo_labs/google/keyword_ideas/live', [[
+            'keywords' => array_slice($seeds, 0, 200),
+            'location_code' => $this->location($country),
+            'language_code' => $language,
+            'limit' => max(1, min(1000, $limit)),
+            'order_by' => ['keyword_info.search_volume,desc'],
+        ]]);
+
+        return collect($result['items'] ?? [])->map(fn ($i) => self::keywordRow($i))->filter(fn ($k) => $k['keyword'] !== '')->values()->all();
+    }
+
+    public function rankedKeywords(string $domain, string $country, string $language, int $limit = 300): array
+    {
+        $result = $this->post('dataforseo_labs/google/ranked_keywords/live', [[
+            'target' => $domain,
+            'location_code' => $this->location($country),
+            'language_code' => $language,
+            'limit' => max(1, min(1000, $limit)),
+            'order_by' => ['keyword_data.keyword_info.search_volume,desc'],
+        ]]);
+
+        return collect($result['items'] ?? [])->map(fn ($i) => self::keywordRow($i['keyword_data'] ?? []) + [
+            'rank' => $i['ranked_serp_element']['serp_item']['rank_group'] ?? null,
+            'url' => $i['ranked_serp_element']['serp_item']['url'] ?? null,
+        ])->filter(fn ($k) => $k['keyword'] !== '')->values()->all();
+    }
+
+    /** One keyword's numbers from a DataForSEO Labs keyword object. */
+    private static function keywordRow(array $k): array
+    {
+        return [
+            'keyword' => (string) ($k['keyword'] ?? ''),
+            'volume' => $k['keyword_info']['search_volume'] ?? null,
+            'difficulty' => $k['keyword_properties']['keyword_difficulty'] ?? null,
+            'cpc' => $k['keyword_info']['cpc'] ?? null,
+            'intent' => $k['search_intent_info']['main_intent'] ?? null,
+        ];
+    }
+
     private function location(string $country): int
     {
         return \App\Support\Markets::locationCode($country)
