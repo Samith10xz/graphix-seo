@@ -6,7 +6,7 @@
     $counts = $element['counts'];
     $explain = [
         'codes' => 'Every address the crawler opened and the status code it got back.',
-        'titles' => 'Page titles: Google shows about '.\App\Modules\Crawler\Services\ElementViews::TITLE_MAX.' characters. Each page should have its own.',
+        'titles' => 'Page titles: Google shows about '.\App\Modules\Crawler\Services\ElementViews::TITLE_MAX.' characters. Each page should have its own (pages that point to another page with a canonical tag are not counted as duplicates).',
         'descriptions' => 'Meta descriptions: Google shows about '.\App\Modules\Crawler\Services\ElementViews::DESC_MAX.' characters. Missing ones are written by Google from the page.',
         'headings' => 'One H1 per page that says what it is about, with H2s for its sections.',
         'images' => 'Every image the crawler found, once each, with how many pages use it. Alt text helps Google and screen readers.',
