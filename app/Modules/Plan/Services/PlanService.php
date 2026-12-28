@@ -75,6 +75,10 @@ class PlanService
         }
 
         $step->update(['status' => ProjectStep::APPROVED, 'approved_by' => $user->id, 'approved_at' => now()]);
+        $handler = $this->handlerFor($step);
+        if (method_exists($handler, 'approved')) {
+            $handler->approved($step); // e.g. move the step's keywords on to their next stage
+        }
         $this->openNext($step->project);
 
         return [];
