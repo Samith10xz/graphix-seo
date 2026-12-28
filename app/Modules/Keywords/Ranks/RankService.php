@@ -75,11 +75,24 @@ class RankService
         foreach ($items as $i) {
             $host = preg_replace('/^www\./', '', mb_strtolower($i['domain']));
             if ($i['type'] === 'organic' && ($host === $own || str_ends_with($host, '.'.$own))) {
-                return [$i['rank'], $i['url']];
+                return [$i['rank'], self::cleanUrl($i['url'])];
             }
         }
 
         return [null, null];
+    }
+
+    /** Drop Google's tracking tags (srsltid, utm_*) so one page is always one URL. */
+    public static function cleanUrl(?string $url): ?string
+    {
+        if (! $url || ! str_contains($url, '?')) {
+            return $url;
+        }
+        [$base, $query] = explode('?', $url, 2);
+        parse_str(explode('#', $query)[0], $params);
+        $params = array_filter($params, fn ($k) => $k !== 'srsltid' && ! str_starts_with((string) $k, 'utm_'), ARRAY_FILTER_USE_KEY);
+
+        return $params ? $base.'?'.http_build_query($params) : $base;
     }
 
     public function record(Keyword $keyword, array $items): void
