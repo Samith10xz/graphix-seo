@@ -60,7 +60,7 @@ class RankTrackingTest extends TestCase
         $items = [['type' => 'shopping', 'rank' => 1, 'domain' => 'google.com', 'url' => '']];
         $items[] = ['type' => 'organic', 'rank' => 1, 'domain' => 'www.next.co.uk', 'url' => 'https://www.next.co.uk/baby'];
         if ($rank) {
-            $items[] = ['type' => 'organic', 'rank' => $rank, 'domain' => 'www.lucyandsam.com', 'url' => 'https://www.lucyandsam.com/collections/baby'];
+            $items[] = ['type' => 'organic', 'rank' => $rank, 'domain' => 'www.lucyandsam.com', 'url' => 'https://www.lucyandsam.com/collections/baby?srsltid=AY6E96abc'];
         }
 
         return ['items' => $items, 'cost' => 0.0006];
@@ -93,6 +93,7 @@ class RankTrackingTest extends TestCase
         $this->assertSame([6, 14], [$kw->position, $kw->position_prev]);
         $this->assertSame(8, RankService::change($kw->position, $kw->position_prev, true));
         $this->assertSame('lost', RankService::change(null, 6, true));
+        $this->assertSame('https://x.com/p?page=2', RankService::cleanUrl('https://x.com/p?srsltid=A1&page=2&utm_source=g'));
 
         $this->get("/projects/{$this->project->id}/keywords")->assertOk()
             ->assertSee('Google positions')->assertSee('▲ 8')->assertSee('/collections/baby')->assertSee('Not targeting');
