@@ -75,3 +75,7 @@ Schedule::call(function () {
         ->filter(fn (Project $p) => filled($p->setting('ga4.property')))
         ->each(fn (Project $p) => \App\Modules\Analytics\Jobs\SyncAnalytics::dispatch($p->id));
 })->dailyAt('04:45')->name('ga4:sync-all');
+
+// Scheduled crawls: projects set to crawl weekly or monthly start a new crawl once the last one is that old.
+Schedule::call(fn () => app(\App\Modules\Projects\Services\ProjectService::class)->startScheduledCrawls())
+    ->hourlyAt(10)->name('crawls:scheduled')->withoutOverlapping();

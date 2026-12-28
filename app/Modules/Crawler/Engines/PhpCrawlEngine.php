@@ -8,6 +8,7 @@ use App\Modules\Crawler\Analysis\Url;
 use App\Modules\Crawler\Jobs\CrawlChunk;
 use App\Modules\Crawler\Models\Crawl;
 use App\Modules\Crawler\Models\Page;
+use App\Modules\Crawler\Services\CrawlOptions;
 use App\Modules\Crawler\Services\Fetcher;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,8 @@ class PhpCrawlEngine implements CrawlEngine
     public function start(Crawl $crawl): void
     {
         $startUrl = Url::clean($crawl->project->url);
+        $options = CrawlOptions::forProject($crawl->project);
+        $this->fetcher->configure(CrawlOptions::userAgent($options['user_agent']));
         $parts = parse_url($startUrl);
         $base = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
 
@@ -42,7 +45,7 @@ class PhpCrawlEngine implements CrawlEngine
             }
         }
 
-        DB::transaction(function () use ($crawl, $startUrl, $robotsTxt, $sitemapFound, $base) {
+        DB::transaction(function () use ($crawl, $startUrl, $robotsTxt, $sitemapFound, $base, $options) {
             $crawl->frontier()->delete();
             $crawl->frontier()->create(['url' => $startUrl, 'url_hash' => Page::hashUrl($startUrl), 'depth' => 0]);
 
@@ -56,6 +59,7 @@ class PhpCrawlEngine implements CrawlEngine
                     'sitemap_found' => $sitemapFound,
                     'llms_found' => $this->fetcher->textOrNull($base.'/llms.txt') !== null,
                     'chunks' => 0,
+                    'options' => $options, // fixed for this crawl, whatever the settings say later
                 ],
             ]);
         });

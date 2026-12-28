@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Modules\Competitors\Http\CompetitorController;
 use App\Modules\Analytics\Http\AnalyticsController;
+use App\Modules\Crawler\Http\CrawlSettingsController;
 use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Crawler\Http\StructureController;
 use App\Modules\Plan\Http\PlanController;
@@ -38,6 +39,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/projects/{project}/explorer', [ExplorerController::class, 'index'])->name('crawler.explorer');
     Route::get('/projects/{project}/issues', [ExplorerController::class, 'issues'])->name('crawler.issues');
     Route::get('/projects/{project}/structure', [StructureController::class, 'index'])->name('crawler.structure');
+    Route::get('/projects/{project}/compare', [CrawlSettingsController::class, 'compare'])->name('crawler.compare');
+    Route::post('/projects/{project}/crawl-settings', [CrawlSettingsController::class, 'save'])->name('crawler.settings');
 
     Route::get('/projects/{project}/keywords', [KeywordController::class, 'index'])->name('keywords.index');
     Route::post('/projects/{project}/keywords', [KeywordController::class, 'store'])->name('keywords.store');
