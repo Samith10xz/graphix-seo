@@ -53,6 +53,31 @@ class DataForSeoClient implements KeywordDataProvider
         return $out;
     }
 
+    public function domainKeywords(string $domain, string $other, bool $shared, string $country, string $language, int $limit = 100): array
+    {
+        $result = $this->post('dataforseo_labs/google/domain_intersection/live', [[
+            'target1' => $domain,
+            'target2' => $other,
+            'location_code' => $this->location($country),
+            'language_code' => $language,
+            'intersections' => $shared,
+            'limit' => max(1, min(1000, $limit)),
+            'order_by' => ['keyword_data.keyword_info.search_volume,desc'],
+        ]]);
+
+        return collect($result['items'] ?? [])->map(fn ($item) => [
+            'keyword' => (string) ($item['keyword_data']['keyword'] ?? ''),
+            'volume' => $item['keyword_data']['keyword_info']['search_volume'] ?? null,
+            'difficulty' => $item['keyword_data']['keyword_properties']['keyword_difficulty'] ?? null,
+            'cpc' => $item['keyword_data']['keyword_info']['cpc'] ?? null,
+            'intent' => $item['keyword_data']['search_intent_info']['main_intent'] ?? null,
+            'rank' => $item['first_domain_serp_element']['rank_group'] ?? null,
+            'url' => $item['first_domain_serp_element']['url'] ?? null,
+            'other_rank' => $item['second_domain_serp_element']['rank_group'] ?? null,
+            'other_url' => $item['second_domain_serp_element']['url'] ?? null,
+        ])->filter(fn ($k) => $k['keyword'] !== '')->values()->all();
+    }
+
     private function location(string $country): int
     {
         return \App\Support\Markets::locationCode($country)
