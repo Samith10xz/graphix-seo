@@ -96,7 +96,10 @@ class ExplorerPhase2bTest extends TestCase
 
         $this->assertSame(['all' => 5, '2xx' => 4, '3xx' => 1], $this->counts($new, 'codes'));
         $titles = $this->counts($new, 'titles');
-        $this->assertSame(2, $titles['duplicate']);
+        $this->assertArrayNotHasKey('duplicate', $titles); // /b shares /a's title but names /a as its canonical
+        $this->page($new, 'https://shop.test/c', ['title' => 'Same title']);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->assertSame(2, $this->counts($new, 'titles')['duplicate']);
         $this->assertSame(1, $titles['too_long']);
         $this->assertSame(1, $this->counts($new, 'descriptions')['missing']);
         $headings = $this->counts($new, 'headings');
@@ -116,7 +119,7 @@ class ExplorerPhase2bTest extends TestCase
         foreach (array_merge(['pages'], array_keys(ElementViews::VIEWS)) as $view) {
             $this->get("/projects/{$this->project->id}/explorer?view={$view}")->assertOk()->assertSee('Crawl settings');
         }
-        $this->get("/projects/{$this->project->id}/explorer?view=titles&f=duplicate&sort=length&dir=desc")->assertOk()->assertSee('Same title');
+        $this->get("/projects/{$this->project->id}/explorer?view=titles&sort=length&dir=desc")->assertOk()->assertSee('Same title');
         $this->get("/projects/{$this->project->id}/explorer?view=links&f=broken")->assertOk()->assertSee('/missing');
         $this->get("/projects/{$this->project->id}/compare")->assertOk()->assertSee('Status changed')->assertSee('/new');
         $this->get("/projects/{$this->project->id}/compare?list=removed")->assertOk()->assertSee('/gone');

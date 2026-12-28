@@ -54,7 +54,7 @@ class ElementViews
 
         // A finished crawl never changes, so its views can be kept for a while.
         return $crawl->status === 'done' && $view !== 'custom'
-            ? Cache::remember("explorer:{$crawl->id}:{$view}:v1", now()->addMinutes(30), $make)
+            ? Cache::remember("explorer:{$crawl->id}:{$view}:v2", now()->addMinutes(30), $make)
             : $make();
     }
 
@@ -107,13 +107,13 @@ class ElementViews
     /** Titles and meta descriptions share one shape. */
     private function texts(Crawl $crawl, string $column, int $min, int $max): array
     {
-        $pages = $this->htmlPages($crawl, ['id', 'url', $column, 'h1']);
-        $dupes = $pages->groupBy(fn ($p) => mb_strtolower(trim((string) $p->{$column})))->map->count();
+        $pages = $this->htmlPages($crawl, ['id', 'url', $column, 'h1', 'indexable', 'canonical']);
+        $dupes = $pages->filter(fn ($p) => self::countsForDuplicates($p))->groupBy(fn ($p) => mb_strtolower(trim((string) $p->{$column})))->map->count();
         $rows = [];
         foreach ($pages as $p) {
             $text = trim((string) $p->{$column});
             $len = mb_strlen($text);
-            $dup = $text === '' ? 0 : $dupes[mb_strtolower($text)];
+            $dup = $text === '' || ! self::countsForDuplicates($p) ? 0 : ($dupes[mb_strtolower($text)] ?? 0);
             $tags = [];
             if ($text === '') {
                 $tags[] = 'missing';
@@ -146,8 +146,8 @@ class ElementViews
 
     private function headings(Crawl $crawl): array
     {
-        $pages = $this->htmlPages($crawl, ['id', 'url', 'h1', 'headings']);
-        $dupes = $pages->map(fn ($p) => mb_strtolower(trim((string) (($p->h1 ?? [])[0] ?? ''))))->filter()->countBy();
+        $pages = $this->htmlPages($crawl, ['id', 'url', 'h1', 'headings', 'indexable', 'canonical']);
+        $dupes = $pages->filter(fn ($p) => self::countsForDuplicates($p))->map(fn ($p) => mb_strtolower(trim((string) (($p->h1 ?? [])[0] ?? ''))))->filter()->countBy();
         $rows = [];
         foreach ($pages as $p) {
             $h1 = array_values(array_filter(array_map('trim', $p->h1 ?? []), 'strlen'));
@@ -160,7 +160,7 @@ class ElementViews
             if (count($h1) > 1) {
                 $tags[] = 'h1_multiple';
             }
-            if ($first !== '' && ($dupes[mb_strtolower($first)] ?? 0) > 1) {
+            if ($first !== '' && self::countsForDuplicates($p) && ($dupes[mb_strtolower($first)] ?? 0) > 1) {
                 $tags[] = 'h1_duplicate';
             }
             if (mb_strlen($first) > 70) {
@@ -351,6 +351,17 @@ class ElementViews
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    /**
+     * Duplicates only matter between pages Google indexes as themselves: a page that is noindex,
+     * or that names another page as its canonical (Shopify variants, sorted lists), is not a duplicate.
+     */
+    private static function countsForDuplicates($page): bool
+    {
+        $c = trim((string) $page->canonical);
+
+        return (bool) $page->indexable && ($c === '' || rtrim($c, '/') === rtrim($page->url, '/'));
+    }
 
     private function htmlPages(Crawl $crawl, array $columns)
     {
