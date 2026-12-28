@@ -19,6 +19,17 @@ class Fetcher
     /** Statuses worth retrying after a pause: rate limits and "try again later". */
     private const RETRY_STATUSES = [429, 503];
 
+    /**
+     * Pages behind a sign-in (customer account, login, cart, checkout). A bot gets a 404 or a
+     * redirect there that a signed-in shopper never sees, so their links are not checked.
+     */
+    public const PRIVATE_PATH_RE = '#/(account|accounts|login|signin|sign-in|logout|cart|basket|checkout|checkouts|my-account|wp-admin|wp-login\.php)(/|$|\?)#i';
+
+    public static function isPrivateArea(string $url): bool
+    {
+        return (bool) preg_match(self::PRIVATE_PATH_RE, (string) parse_url($url, PHP_URL_PATH).'/');
+    }
+
     /** True for a status that proves a link is broken (0 = unreachable, 404, 410, 500…). */
     public static function isBroken(int $status): bool
     {

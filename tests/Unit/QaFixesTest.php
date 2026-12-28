@@ -41,6 +41,17 @@ class QaFixesTest extends TestCase
         }
     }
 
+    public function test_sign_in_pages_are_not_link_checked(): void
+    {
+        foreach (['https://shopify.com/9345272/account/orders', 'https://shop.test/account', 'https://shop.test/cart?x=1',
+            'https://shop.test/checkouts/abc', 'https://site.test/wp-login.php', 'https://site.test/my-account/'] as $url) {
+            $this->assertTrue(Fetcher::isPrivateArea($url), $url);
+        }
+        foreach (['https://shop.test/', 'https://shop.test/blogs/accountability', 'https://shop.test/products/cart-toy'] as $url) {
+            $this->assertFalse(Fetcher::isPrivateArea($url), $url);
+        }
+    }
+
     public function test_error_page_gets_no_score(): void
     {
         $r = (new PageAnalyzer)->analyze('https://x.com/gone', 404, [], $this->page('<title>404 Not Found</title>', '<h1>Page not found</h1>'));

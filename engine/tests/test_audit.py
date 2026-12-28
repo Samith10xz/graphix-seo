@@ -132,3 +132,10 @@ class QaFixesTest(unittest.TestCase):
         r = analyze_page("https://www.lucyandsam.com/products/peacock-two-pack-leggings", 200, {}, html)
         self.assertTrue(r["body_text"].startswith("Peacock Two Pack Leggings Soft GOTS"), r["body_text"][:80])
         self.assertNotIn("Add to cart", r["body_text"])
+
+    def test_sign_in_pages_are_not_link_checked(self):
+        from app.audit import is_private_area
+        self.assertTrue(is_private_area("https://shopify.com/9345272/account/orders"))
+        self.assertTrue(is_private_area("https://shop.test/cart"))
+        self.assertFalse(is_private_area("https://shop.test/blogs/accountability"))
+        self.assertFalse(is_private_area("https://shop.test/products/cart-toy"))

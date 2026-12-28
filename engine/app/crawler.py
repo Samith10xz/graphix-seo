@@ -16,7 +16,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from .audit import analyze_page, analyze_site, is_broken, is_throttled
+from .audit import analyze_page, analyze_site, is_broken, is_private_area, is_throttled
 from .config import settings
 
 SKIP_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".pdf", ".zip", ".mp4", ".mp3",
@@ -192,6 +192,9 @@ async def crawl_site(start_url: str, max_pages: int = 100, callback_base: str | 
 
             # Status of links found but not crawled (external + beyond the limit), capped
             unchecked = list({l for p in pages for l in p["internal_links"] + p["external_links"]} - set(link_status))
+            for u in [u for u in unchecked if is_private_area(u)]:
+                link_status[u] = 401  # sign-in page: "could not check", never broken
+            unchecked = [u for u in unchecked if u not in link_status]
             unchecked = unchecked[: settings.max_link_checks]
 
             async def head(u):
