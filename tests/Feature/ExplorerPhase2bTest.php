@@ -118,7 +118,8 @@ class ExplorerPhase2bTest extends TestCase
         }
         $this->get("/projects/{$this->project->id}/explorer?view=titles&f=duplicate&sort=length&dir=desc")->assertOk()->assertSee('Same title');
         $this->get("/projects/{$this->project->id}/explorer?view=links&f=broken")->assertOk()->assertSee('/missing');
-        $this->get("/projects/{$this->project->id}/compare")->assertOk()->assertSee('Status changed')->assertSee('/gone');
+        $this->get("/projects/{$this->project->id}/compare")->assertOk()->assertSee('Status changed')->assertSee('/new');
+        $this->get("/projects/{$this->project->id}/compare?list=removed")->assertOk()->assertSee('/gone');
     }
 
     public function test_compare_finds_changes_and_fixed_issues(): void
