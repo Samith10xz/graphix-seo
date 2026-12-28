@@ -53,6 +53,10 @@ class PlanController extends Controller
             return view('plan.keyword_research', $data + $this->researchView($request, $project, $step));
         }
 
+        if ($step->key === 'keyword_clustering') {
+            return view('plan.keyword_clustering', $data + $this->clusterView($request, $project));
+        }
+
         if ($step->key === 'intent_analysis') {
             return view('plan.intent_analysis', $data + $this->intentView($request, $project));
         }
@@ -99,6 +103,49 @@ class PlanController extends Controller
             'checkCounts' => collect(self::INTENT_CHECKS)->map(fn ($l, $key) => $all->where('check', $key)->count())->all(),
             'googleTypes' => $all->pluck('google.type')->filter()->countBy()->sortDesc()->all(),
             'waitingTasks' => $keywords->whereNotNull('rank_task_id')->count(),
+        ];
+    }
+
+    /** Step 4: clusters of the targeted Keyword Map with their totals; biggest search volume first. */
+    private function clusterView(Request $request, Project $project): array
+    {
+        $PT = \App\Modules\Keywords\Services\PageTypes::class;
+        $keywords = $project->keywords()->targeting()->get();
+        $top = \App\Modules\Keywords\Models\RankCheck::whereIn('keyword_id', $keywords->pluck('id'))->whereNotNull('top_results')
+            ->orderByDesc('checked_on')->get(['keyword_id', 'top_results'])->unique('keyword_id')->keyBy('keyword_id');
+
+        $all = $keywords->groupBy(fn ($k) => $k->cluster ?? '')->map(function ($ks, $name) use ($top, $PT) {
+            $ks = $ks->sortByDesc(fn ($k) => $k->volume ?? -1)->values();
+            $head = $ks->first();
+            $ranked = $ks->filter(fn ($k) => $k->position !== null)->sortBy('position')->first();
+
+            return [
+                'name' => (string) $name, 'keywords' => $ks, 'count' => $ks->count(),
+                'volume' => (int) $ks->sum('volume'),
+                'difficulty' => $ks->whereNotNull('difficulty')->count() ? (int) round($ks->whereNotNull('difficulty')->avg('difficulty')) : null,
+                'intent' => $ks->pluck('intent')->filter()->countBy()->sortDesc()->keys()->first(),
+                'google' => $PT::dominant($top->get($head->id)?->top_results ?? [], $head->intent === 'navigational')['type'],
+                'best' => $ranked,
+            ];
+        })->sortByDesc(fn ($c) => [$c['name'] === '' ? 1 : 0, $c['volume']])->values();
+
+        $q = mb_strtolower(trim((string) $request->query('q', '')));
+        $size = in_array($request->query('size'), ['multi', 'single'], true) ? $request->query('size') : null;
+        $rows = $all->filter(fn ($c) => ($q === '' || str_contains(mb_strtolower($c['name']), $q) || $c['keywords']->contains(fn ($k) => str_contains($k->keyword, $q)))
+            && (! $size || ($size === 'single' ? $c['count'] === 1 : $c['count'] > 1)))->values();
+        $page = max(1, min((int) $request->query('page', 1), max(1, (int) ceil($rows->count() / 10))));
+
+        return [
+            'clusters' => (new \Illuminate\Pagination\LengthAwarePaginator($rows->slice(($page - 1) * 10, 10)->values(), $rows->count(), 10, $page,
+                ['path' => $request->url()]))->appends($request->except('page'))->fragment('clusters'),
+            'clusterNames' => $all->pluck('name')->filter()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values(),
+            'stats' => [
+                'clusters' => $all->where('name', '!=', '')->count(),
+                'multi' => $all->where('name', '!=', '')->where('count', '>', 1)->count(),
+                'single' => $all->where('name', '!=', '')->where('count', 1)->count(),
+                'keywords' => $keywords->count(), 'ungrouped' => $keywords->whereNull('cluster')->count(),
+            ],
+            'search' => $q, 'size' => $size,
         ];
     }
 

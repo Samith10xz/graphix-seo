@@ -2,6 +2,7 @@
 
 use App\Modules\Plan\Handlers\CompetitorAnalysisHandler;
 use App\Modules\Plan\Handlers\IntentAnalysisHandler;
+use App\Modules\Plan\Handlers\KeywordClusteringHandler;
 use App\Modules\Plan\Handlers\KeywordResearchHandler;
 use App\Modules\Plan\Handlers\ManualStepHandler;
 
@@ -25,7 +26,7 @@ return [
         ['key' => 'competitor_analysis', 'name' => 'Competitor Analysis', 'sheet' => 'Compititor analysis / 12_Competitor_Analysis', 'handler' => CompetitorAnalysisHandler::class, 'default' => true],
         ['key' => 'keyword_research', 'name' => 'Keyword Research', 'sheet' => '02_Keyword_Research', 'handler' => KeywordResearchHandler::class, 'default' => true],
         ['key' => 'intent_analysis', 'name' => 'Intent Analysis', 'sheet' => '03_Intent_Analysis', 'handler' => IntentAnalysisHandler::class, 'default' => true],
-        ['key' => 'keyword_clustering', 'name' => 'Keyword Clustering', 'sheet' => '04_Keyword_Clustering', 'handler' => ManualStepHandler::class, 'default' => true],
+        ['key' => 'keyword_clustering', 'name' => 'Keyword Clustering', 'sheet' => '04_Keyword_Clustering', 'handler' => KeywordClusteringHandler::class, 'default' => true],
         ['key' => 'keywords_sitemap', 'name' => 'Keywords Sitemap', 'sheet' => 'Keywords Sitemap', 'handler' => ManualStepHandler::class, 'default' => true],
         ['key' => 'redirection', 'name' => 'Redirection', 'sheet' => 'Redirection', 'handler' => ManualStepHandler::class, 'default' => true],
         ['key' => 'keyword_mapping', 'name' => 'Keyword Mapping', 'sheet' => '05_Keyword_Mapping', 'handler' => ManualStepHandler::class, 'default' => true],
