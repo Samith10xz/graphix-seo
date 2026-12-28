@@ -24,11 +24,9 @@
 
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
         <div class="field">
-            <label for="country">Target country</label>
+            <label for="country">Main country</label>
             <select id="country" name="country" class="in">
-                @foreach ($countries as $code => $name)
-                    <option value="{{ $code }}" @selected(old('country', 'LK') === $code)>{{ $name }}</option>
-                @endforeach
+                @include('partials.country-options', ['selected' => old('country', 'LK')])
             </select>
         </div>
         <div class="field">

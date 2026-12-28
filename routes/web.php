@@ -7,6 +7,7 @@ use App\Modules\Crawler\Http\CrawlSettingsController;
 use App\Modules\Crawler\Http\ExplorerController;
 use App\Modules\Crawler\Http\StructureController;
 use App\Modules\Plan\Http\PlanController;
+use App\Modules\Projects\Http\ProjectSettingsController;
 use App\Modules\Keywords\Http\KeywordController;
 use App\Modules\Mcp\Http\OAuthController;
 use App\Modules\Plan\Http\StepController;
@@ -33,6 +34,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
     Route::post('/projects', [ProjectController::class, 'store'])->name('projects.store');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
+    Route::get('/projects/{project}/settings', [ProjectSettingsController::class, 'edit'])->name('projects.settings');
+    Route::post('/projects/{project}/settings', [ProjectSettingsController::class, 'update'])->name('projects.settings.update');
     Route::get('/projects/{project}/crawl-status', [ProjectController::class, 'status'])->name('projects.status');
     Route::post('/projects/{project}/crawl', [ProjectController::class, 'recrawl'])->name('projects.recrawl');
 

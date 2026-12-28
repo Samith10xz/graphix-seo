@@ -54,6 +54,22 @@ class Project extends Model
         return $this->hasMany(Keyword::class);
     }
 
+    /**
+     * Where the site wants to rank: the main market first, then the extra ones.
+     *
+     * @return list<array{country:string, language:string}>
+     */
+    public function markets(): array
+    {
+        return array_merge([['country' => $this->country, 'language' => $this->language]], $this->extraMarkets());
+    }
+
+    /** @return list<array{country:string, language:string}> */
+    public function extraMarkets(): array
+    {
+        return \App\Support\Markets::clean((array) $this->setting('markets', []), (string) $this->country);
+    }
+
     public function setting(string $key, mixed $default = null): mixed
     {
         return data_get($this->settings, $key, $default);

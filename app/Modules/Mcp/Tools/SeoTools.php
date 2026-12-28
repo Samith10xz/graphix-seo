@@ -108,7 +108,7 @@ class SeoTools
                 'Add a new website as a project and start its first crawl.',
                 [
                     'url' => ['type' => 'string', 'description' => 'Site address, e.g. parcel.lk or https://parcel.lk'],
-                    'country' => ['type' => 'string', 'enum' => array_keys(ProjectController::COUNTRIES), 'description' => 'Default LK'],
+                    'country' => ['type' => 'string', 'description' => 'Main market as a two-letter country code, e.g. LK, GB, US, DE. Default LK'],
                     'language' => ['type' => 'string', 'enum' => array_keys(ProjectController::LANGUAGES), 'description' => 'Default en'],
                     'niche' => ['type' => 'string'],
                     'competitors' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 5],
@@ -199,6 +199,7 @@ class SeoTools
             'url' => $p->url,
             'workspace' => $p->workspace?->name,
             'country' => $p->country,
+            'extra_markets' => $p->extraMarkets(),
             'language' => $p->language,
             'niche' => $p->niche,
             'latest_crawl' => $p->latestCrawl ? $this->crawlSummary($p->latestCrawl) : null,
@@ -423,8 +424,8 @@ class SeoTools
         }
         $country = strtoupper((string) ($args['country'] ?? 'LK'));
         $language = (string) ($args['language'] ?? 'en');
-        if (! array_key_exists($country, ProjectController::COUNTRIES)) {
-            throw new ToolError('country must be one of: '.implode(', ', array_keys(ProjectController::COUNTRIES)));
+        if (! \App\Support\Markets::exists($country)) {
+            throw new ToolError("country {$country} is not a known country code. Use two letters, e.g. LK, GB, US, DE.");
         }
         if (! array_key_exists($language, ProjectController::LANGUAGES)) {
             throw new ToolError('language must be one of: '.implode(', ', array_keys(ProjectController::LANGUAGES)));
