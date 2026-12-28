@@ -61,6 +61,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/plan/keyword_research/research', [KeywordResearchController::class, 'research'])->middleware('throttle:6,1')->name('research.run');
     Route::post('/projects/{project}/plan/intent_analysis/analyse', [\App\Modules\Plan\Http\IntentAnalysisController::class, 'analyse'])->middleware('throttle:6,1')->name('intent.analyse');
     Route::post('/projects/{project}/plan/intent_analysis/keywords', [\App\Modules\Plan\Http\IntentAnalysisController::class, 'update'])->name('intent.update');
+    Route::post('/projects/{project}/plan/keyword_clustering/run', [\App\Modules\Plan\Http\KeywordClusteringController::class, 'run'])->middleware('throttle:10,1')->name('clusters.run');
+    Route::post('/projects/{project}/plan/keyword_clustering/rename', [\App\Modules\Plan\Http\KeywordClusteringController::class, 'rename'])->name('clusters.rename');
+    Route::post('/projects/{project}/plan/keyword_clustering/move', [\App\Modules\Plan\Http\KeywordClusteringController::class, 'move'])->name('clusters.move');
     Route::post('/projects/{project}/plan/keyword_research/choose', [KeywordResearchController::class, 'choose'])->name('research.choose');
     Route::post('/projects/{project}/plan/{key}/approve', [PlanController::class, 'approve'])->name('plan.approve');
     Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');
