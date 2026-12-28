@@ -7,7 +7,11 @@ use App\Modules\Crawler\Models\Crawl;
 use App\Modules\Crawler\Models\Issue;
 use App\Modules\Crawler\Models\Link;
 use App\Modules\Crawler\Models\Page;
+use App\Modules\Crawler\Services\CrawlCompare;
+use App\Modules\Crawler\Services\CrawlOptions;
 use App\Modules\Crawler\Services\CrawlStats;
+use App\Modules\Crawler\Services\ElementViews;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Modules\Keywords\Models\KeywordPageUsage;
 use App\Modules\Projects\Http\ProjectController;
 use App\Modules\Projects\Models\Project;
@@ -33,12 +37,28 @@ class ExplorerController extends Controller
 
     public const SORTS = ['url', 'status_code', 'word_count', 'depth', 'inlinks', 'load_ms', 'seo_score'];
 
-    public function __construct(private CrawlStats $stats) {}
+    public function __construct(private CrawlStats $stats, private ElementViews $views) {}
 
     public function index(Request $request, Project $project): View
     {
         ProjectController::authorizeProject($request, $project);
         $crawl = $this->crawlFor($request, $project);
+        $rules = $crawl ? (array) (($crawl->state['options']['rules'] ?? null) ?: []) : [];
+        $views = ['pages' => 'All pages'] + array_filter(ElementViews::VIEWS, fn ($label, $key) => $key !== 'custom' || $rules, ARRAY_FILTER_USE_BOTH);
+        $view = array_key_exists((string) $request->query('view'), $views) ? $request->query('view') : 'pages';
+        $common = [
+            'project' => $project,
+            'crawl' => $crawl,
+            'crawls' => $project->crawls()->where('status', 'done')->latest('id')->limit(10)->get(['id', 'finished_at', 'pages_crawled']),
+            'views' => $views,
+            'view' => $view,
+            'options' => CrawlOptions::forProject($project),
+            'canManage' => in_array($request->user()->roleIn($project->workspace), ['owner', 'manager'], true),
+            'previous' => $crawl && $crawl->status === 'done' ? CrawlCompare::previous($crawl) : null,
+        ];
+        if ($crawl && $view !== 'pages') {
+            return view('crawler.explorer', $common + $this->element($request, $crawl, $view, $rules));
+        }
 
         $filter = array_key_exists($request->query('f'), self::FILTERS) ? $request->query('f') : 'all';
         $search = trim((string) $request->query('q', ''));
@@ -67,10 +87,7 @@ class ExplorerController extends Controller
             }
         }
 
-        return view('crawler.explorer', [
-            'project' => $project,
-            'crawl' => $crawl,
-            'crawls' => $project->crawls()->where('status', 'done')->latest('id')->limit(10)->get(['id', 'finished_at', 'pages_crawled']),
+        return view('crawler.explorer', $common + [
             'pages' => $pages,
             'filter' => $filter,
             'search' => $search,
@@ -84,6 +101,33 @@ class ExplorerController extends Controller
             'selected' => $selected,
             'detail' => $selected ? $this->pageDetail($crawl, $selected) : null,
         ]);
+    }
+
+    /** One element view (titles, headings, links …): its own columns, filters and rows. */
+    private function element(Request $request, Crawl $crawl, string $view, array $rules): array
+    {
+        $search = trim((string) $request->query('q', ''));
+        $dir = $request->query('dir') === 'desc' ? 'desc' : 'asc';
+        $page = max(1, (int) $request->query('page', 1));
+
+        if ($view === 'links') {
+            $filter = array_key_exists((string) $request->query('f'), ElementViews::LINK_FILTERS) ? $request->query('f') : 'all';
+            $rows = $this->views->linkQuery($crawl, $filter, $search)->orderBy('links.id')->paginate(50)->withQueryString();
+
+            return ['element' => ['columns' => ['from_url' => 'Found on', 'anchor' => 'Anchor text', 'status' => 'Status', 'kind' => 'Type'],
+                'filters' => ElementViews::LINK_FILTERS, 'counts' => $this->views->linkCounts($crawl), 'links' => true],
+                'rows' => $rows, 'filter' => $filter, 'search' => $search, 'sort' => null, 'dir' => $dir];
+        }
+
+        $built = $this->views->build($crawl, $view, $rules);
+        $filter = $request->query('f') === 'all' || ! array_key_exists((string) $request->query('f'), $built['filters']) ? 'all' : $request->query('f');
+        $sort = array_key_exists((string) $request->query('sort'), $built['columns']) ? $request->query('sort') : null;
+        $picked = ElementViews::select($built, $filter, $search, $sort, $dir);
+        $rows = new LengthAwarePaginator(array_slice($picked['rows'], ($page - 1) * 50, 50), count($picked['rows']), 50, $page,
+            ['path' => $request->url(), 'query' => $request->query()]);
+
+        return ['element' => ['columns' => $built['columns'], 'filters' => $built['filters'], 'counts' => $picked['counts'], 'links' => false],
+            'rows' => $rows, 'filter' => $filter, 'search' => $search, 'sort' => $sort, 'dir' => $dir];
     }
 
     public function issues(Request $request, Project $project): View

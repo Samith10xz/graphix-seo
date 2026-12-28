@@ -5,15 +5,15 @@
 @section('content')
 @include('partials.project-header', ['section' => 'Crawl Explorer'])
 
-@if (! $crawl || ($counts['all'] ?? 0) === 0)
+@if (! $crawl || ($view === 'pages' && ($counts['all'] ?? 0) === 0))
     <section class="card empty">
         <p class="ct">No pages yet</p>
         <div class="small">Pages appear here as the crawler finds them. Start a crawl with the Re-crawl button.</div>
     </section>
 @else
 @php
-    $q = fn (array $extra) => route('crawler.explorer', array_merge([$project], array_filter(['f' => $filter !== 'all' ? $filter : null, 'q' => $search ?: null, 'sort' => $sort !== 'depth' ? $sort : null, 'dir' => $dir !== 'asc' ? $dir : null, 'crawl' => request('crawl')]), $extra));
-    $total = max(1, $status['total']);
+    $q = fn (array $extra) => route('crawler.explorer', array_merge([$project], array_filter(['view' => $view !== 'pages' ? $view : null, 'f' => $filter !== 'all' ? $filter : null, 'q' => $search ?: null, 'sort' => $sort && ($view !== 'pages' || $sort !== 'depth') ? $sort : null, 'dir' => $dir !== 'asc' ? $dir : null, 'crawl' => request('crawl')]), $extra));
+    $total = max(1, $status['total'] ?? 0);
 @endphp
 
 @if ($crawls->count() > 1 || $crawl->status !== 'done')
@@ -32,6 +32,9 @@
 </div>
 @endif
 
+@include('crawler._explorer_bar')
+
+@if ($view === 'pages')
 <div class="grid g220">
     <div class="card" style="padding:16px">
         <div style="display:flex;justify-content:space-between"><span class="ct" style="margin:0">Status codes</span><span class="muted xs">click to filter</span></div>
@@ -211,5 +214,9 @@
 </aside>
 @endif
 </div>
+@else
+    @include('crawler._element')
 @endif
+@endif
+@include('crawler._settings')
 @endsection

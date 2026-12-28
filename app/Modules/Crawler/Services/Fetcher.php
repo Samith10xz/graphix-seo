@@ -16,6 +16,35 @@ class Fetcher
      */
     public const UNVERIFIED_STATUSES = [401, 402, 403, 405, 406, 429, 503, 999];
 
+    /** Per-crawl overrides from the project's crawl settings; null = config/crawler.php. */
+    private ?string $userAgent = null;
+    private ?int $concurrency = null;
+    private ?int $delayMs = null;
+
+    public function configure(?string $userAgent, ?int $concurrency = null, ?int $delayMs = null): static
+    {
+        $this->userAgent = $userAgent;
+        $this->concurrency = $concurrency;
+        $this->delayMs = $delayMs;
+
+        return $this;
+    }
+
+    private function ua(): string
+    {
+        return $this->userAgent ?? (string) config('crawler.user_agent');
+    }
+
+    private function concurrency(): int
+    {
+        return max(1, $this->concurrency ?? (int) config('crawler.concurrency', 5));
+    }
+
+    private function delay(): int
+    {
+        return $this->delayMs ?? $this->delay();
+    }
+
     /** Statuses worth retrying after a pause: rate limits and "try again later". */
     private const RETRY_STATUSES = [429, 503];
 
@@ -65,10 +94,10 @@ class Fetcher
         // Retries must fit inside the queued job's time limit (CrawlChunk::$timeout = 240 s).
         $budget = (float) config('crawler.retry_budget', 90);
         $results = [];
-        $batches = array_chunk($urls, max(1, (int) config('crawler.concurrency', 5)));
+        $batches = array_chunk($urls, $this->concurrency());
         foreach ($batches as $n => $batch) {
             if ($n > 0) {
-                $this->pause((int) config('crawler.delay_ms', 300));
+                $this->pause($this->delay());
             }
             foreach ($this->pool($batch) as $url => $r) {
                 $results[$url] = $r;
@@ -92,7 +121,7 @@ class Fetcher
                     break 2;
                 }
                 if ($i > 0) {
-                    $this->pause((int) config('crawler.delay_ms', 300));
+                    $this->pause($this->delay());
                 }
                 $results[$url] = $this->pool([$url])[$url];
             }
@@ -108,7 +137,7 @@ class Fetcher
             fn ($url) => $pool->as($url)->withOptions([
                 'allow_redirects' => ['max' => 5, 'track_redirects' => true],
                 'http_errors' => false,
-            ])->withHeaders(['User-Agent' => config('crawler.user_agent')])
+            ])->withHeaders(['User-Agent' => $this->ua()])
                 ->timeout(config('crawler.timeout', 15))
                 ->get($url),
             $batch,
@@ -147,13 +176,13 @@ class Fetcher
     public function statuses(array $urls): array
     {
         $out = [];
-        foreach (array_chunk($urls, max(1, (int) config('crawler.concurrency', 5))) as $n => $batch) {
+        foreach (array_chunk($urls, $this->concurrency()) as $n => $batch) {
             if ($n > 0) {
-                $this->pause((int) config('crawler.delay_ms', 300));
+                $this->pause($this->delay());
             }
             $responses = Http::pool(fn (Pool $pool) => array_map(
                 fn ($url) => $pool->as($url)->withOptions(['allow_redirects' => true, 'http_errors' => false])
-                    ->withHeaders(['User-Agent' => config('crawler.user_agent')])
+                    ->withHeaders(['User-Agent' => $this->ua()])
                     ->timeout(10)->head($url),
                 $batch,
             ));
@@ -174,7 +203,7 @@ class Fetcher
     public function textOrNull(string $url): ?string
     {
         try {
-            $r = Http::withHeaders(['User-Agent' => config('crawler.user_agent')])->timeout(10)->get($url);
+            $r = Http::withHeaders(['User-Agent' => $this->ua()])->timeout(10)->get($url);
 
             return $r->successful() ? $r->body() : null;
         } catch (Throwable) {

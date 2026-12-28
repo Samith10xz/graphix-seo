@@ -2,12 +2,14 @@
 
 namespace App\Modules\Crawler\Jobs;
 
+use App\Modules\Crawler\Analysis\Extractor;
 use App\Modules\Crawler\Analysis\PageAnalyzer;
 use App\Modules\Crawler\Analysis\RobotsTxt;
 use App\Modules\Crawler\Analysis\Url;
 use App\Modules\Crawler\Models\Crawl;
 use App\Modules\Crawler\Models\Page;
 use App\Modules\Crawler\Services\CrawlIngestService;
+use App\Modules\Crawler\Services\CrawlOptions;
 use App\Modules\Crawler\Services\Fetcher;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -40,7 +42,10 @@ class CrawlChunk implements ShouldQueue
         $maxPages = min($crawl->max_pages, (int) config('crawler.max_pages', 1000));
         $state = $crawl->state ?? [];
         $robots = new RobotsTxt($crawl->project->setting('respect_robots', true) ? ($state['robots_txt'] ?? null) : null);
-        $ua = (string) config('crawler.user_agent');
+        $ua = (string) config('crawler.user_agent'); // robots.txt rules are read for our bot's name
+        $options = array_merge(CrawlOptions::defaults(), $state['options'] ?? []);
+        [$concurrency, $delay] = CrawlOptions::pace($options['speed']);
+        $fetcher->configure(CrawlOptions::userAgent($options['user_agent']), $concurrency, $delay);
 
         // Chunks of one crawl never overlap, so a row still marked "fetching" was claimed by a run
         // that was killed or failed. Take it again; otherwise its pages would silently go missing.
@@ -110,7 +115,7 @@ class CrawlChunk implements ShouldQueue
                     $state = $this->followStartRedirect($crawl, $state, $final);
                 }
                 $pages[] = $this->redirectPage($row->url, $r['redirect_status'], $final, $row->depth, $r['ms']);
-                if ($this->crawlable($final, $state['host'])) {
+                if ($this->crawlable($final, $state['host']) && $this->wanted($final, $row->depth, $options)) {
                     $newLinks[$final] = $row->depth;
                 }
 
@@ -128,13 +133,16 @@ class CrawlChunk implements ShouldQueue
 
             $page = $analyzer->analyze($slashRedirect ? $final : $row->url, $r['status'], $r['headers'], $r['body'], $r['ms']);
             $page['depth'] = $row->depth;
+            if ($options['rules']) {
+                $page['custom'] = Extractor::run($options['rules'], $r['body']);
+            }
             if ($slashRedirect) {
                 $page['issues'][] = $this->redirectIssue($r['redirect_status'], $final);
             }
             $pages[] = $page;
 
             foreach ($page['internal_links'] as $link) {
-                if ($this->crawlable($link, $state['host'])) {
+                if ($this->crawlable($link, $state['host']) && $this->wanted($link, $row->depth + 1, $options)) {
                     $newLinks[$link] ??= $row->depth + 1;
                 }
             }
@@ -194,6 +202,16 @@ class CrawlChunk implements ShouldQueue
         $ext = strtolower(pathinfo($parts['path'] ?? '', PATHINFO_EXTENSION));
 
         return ! in_array($ext, config('crawler.skip_extensions', []), true);
+    }
+
+    /** The project's crawl settings: include / exclude rules and the click-depth limit. */
+    private function wanted(string $url, int $depth, array $options): bool
+    {
+        if ($options['max_depth'] !== null && $depth > (int) $options['max_depth']) {
+            return false;
+        }
+
+        return CrawlOptions::allows($options, $url);
     }
 
     /** Same shape as engine/app/crawler.py _redirect_page(). */
