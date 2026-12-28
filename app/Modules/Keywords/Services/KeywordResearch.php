@@ -163,7 +163,11 @@ class KeywordResearch
     /** Words that say nothing about the topic, left out when matching keywords to the seeds. */
     private const GENERIC = ['near', 'best', 'buy', 'cheap', 'online', 'shop', 'store', 'sale', 'uk', 'new', 'the', 'for', 'and',
         'with', 'how', 'what', 'where', 'top', 'from', 'your', 'you', 'are', 'can', 'free', 'deal', 'offer', 'price', 'open', 'opening',
-        'time', 'hour', 'brand', 'review', 'size', 'set', 'pack', 'day', 'gift', 'idea', 'cheapest', 'london', 'england', 'outlet'];
+        'time', 'hour', 'brand', 'review', 'cheapest', 'london', 'england', 'outlet'];
+
+    /** Words that mean the same thing for matching ("clothing" counts as "clothes", "newborn" as "baby"). */
+    private const SAME = ['clothing' => 'clothe', 'outfit' => 'clothe', 'wear' => 'clothe', 'newborn' => 'baby', 'infant' => 'baby',
+        'kids' => 'kid', 'child' => 'kid', 'children' => 'kid', 'childrens' => 'kid', 'toddler' => 'kid'];
 
     /** "Marks & Spencer" and "marksandspencer.com" compare equal. */
     public static function squash(string $s): string
@@ -176,9 +180,11 @@ class KeywordResearch
     {
         $out = [];
         foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($phrase), -1, PREG_SPLIT_NO_EMPTY) as $w) {
+            $w = self::SAME[$w] ?? $w;
             if (mb_strlen($w) > 4) {
                 $w = preg_replace(['/ies$/', '/(?<=[^s])s$/'], ['y', ''], $w);
             }
+            $w = self::SAME[$w] ?? $w;
             if (mb_strlen($w) >= 3 && ! in_array($w, self::GENERIC, true)) {
                 $out[] = $w;
             }
@@ -188,47 +194,28 @@ class KeywordResearch
     }
 
     /**
-     * The topic's vocabulary: every word of the seed phrases, plus the words that come up again and
-     * again in the keyword ideas around them (8+ ideas share it), so "newborn" or "sleepsuit" count too.
+     * The topic: the words of each seed phrase ("organic baby clothes" → organic, baby, clothe).
      *
-     * @return array<string,true>
+     * @return list<list<string>>
      */
-    public static function topicWords(array $seeds, array $candidates): array
+    public static function topicWords(array $seeds, array $candidates = []): array
     {
-        $words = [];
-        foreach ($seeds as $s) {
-            foreach (self::words($s) as $w) {
-                $words[$w] = true;
-            }
-        }
-        $freq = [];
-        foreach ($candidates as $c) {
-            if (in_array('ideas', $c['sources'] ?? [], true)) {
-                foreach (self::words($c['keyword']) as $w) {
-                    $freq[$w] = ($freq[$w] ?? 0) + 1;
-                }
-            }
-        }
-        foreach ($freq as $w => $n) {
-            if ($n >= 8) {
-                $words[$w] = true;
-            }
-        }
-
-        return $words;
+        return array_values(array_filter(array_map(fn ($s) => self::words((string) $s), $seeds)));
     }
 
     /**
-     * On topic: the site already ranks for it or people find the site with it, or it shares a word
-     * with the topic. Keeps a big general rival's "marks & spencer near me" or "lego" out of the way.
+     * On topic: the site already ranks for it or people find the site with it, or it has two words of
+     * one seed phrase (all of a one-word seed). "baby boy clothes" and "newborn sleepsuits" pass; "baby
+     * bouncer", "kids bikes" or a big general rival's "marks & spencer near me" do not.
      */
     public static function onTopic(array $candidate, array $topicWords): bool
     {
         if (array_intersect($candidate['sources'] ?? [], ['ranking', 'search_console']) !== [] || $topicWords === []) {
             return true;
         }
-        foreach (self::words($candidate['keyword']) as $w) {
-            if (isset($topicWords[$w])) {
+        $words = self::words($candidate['keyword']);
+        foreach ($topicWords as $seed) {
+            if (count(array_intersect($seed, $words)) >= min(2, count($seed))) {
                 return true;
             }
         }

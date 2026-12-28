@@ -64,7 +64,7 @@
 @else
     <div class="muted xs">{{ Ui::num($topicCounts['on'] + $topicCounts['off']) }} keywords found {{ isset($d['generated_at']) ? \Illuminate\Support\Carbon::parse($d['generated_at'])->diffForHumans() : '' }} for Google {{ Markets::name($market['country']) }}.
         @if ($topicCounts['off'] > 0)
-            Showing the {{ Ui::num($topicCounts['on']) }} on your topic (they share a word with your seed phrases, or you already rank for them).
+            Showing the {{ Ui::num($topicCounts['on']) }} on your topic (they have two words of one of your seed phrases, or you already rank for them). Missing a product type? Add it as a seed phrase..
         @endif
     </div>
     @if ($topicCounts['off'] > 0)

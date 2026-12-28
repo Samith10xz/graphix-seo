@@ -105,10 +105,10 @@ class KeywordResearchTest extends TestCase
     {
         $this->get("/projects/{$this->project->id}/plan/keyword_research")->assertOk()->assertSee('Find keywords')->assertSee('organic baby clothes');
 
-        $this->post("/projects/{$this->project->id}/plan/keyword_research/research", ['seeds' => "organic baby clothes\nGOTS baby", 'exclude' => 'primark'])
+        $this->post("/projects/{$this->project->id}/plan/keyword_research/research", ['seeds' => "organic baby clothes\nGOTS baby\nbaby sleeping bags", 'exclude' => 'primark'])
             ->assertRedirect("/projects/{$this->project->id}/plan/keyword_research");
         Queue::assertPushed(ResearchKeywords::class);
-        $this->assertSame(['organic baby clothes', 'gots baby'], $this->step->fresh()->data['seeds']);
+        $this->assertSame(['organic baby clothes', 'gots baby', 'baby sleeping bags'], $this->step->fresh()->data['seeds']);
 
         (new ResearchKeywords($this->step->id))->handle(new KeywordResearch($this->provider()));
         $step = $this->step->fresh();
@@ -118,14 +118,16 @@ class KeywordResearchTest extends TestCase
         $this->get("/projects/{$this->project->id}/plan/keyword_research")->assertOk()
             ->assertSee('baby sleeping bag')->assertSee('40,500')->assertSee('Quick win')->assertDontSee('primark baby clothes');
         $this->get("/projects/{$this->project->id}/plan/keyword_research?verdict=long_game")->assertOk()
-            ->assertSee('gender neutral baby clothes')->assertDontSee('baby sleeping bag');
+            ->assertSee('gender neutral baby clothes')->assertDontSee('40,500');
     }
 
     public function test_off_topic_keywords_from_big_general_rivals_are_set_aside(): void
     {
         $this->assertSame('marksandspencer', KeywordResearch::squash('Marks & Spencer'));
         $topic = KeywordResearch::topicWords(['organic baby clothes'], []);
-        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'babies sleepsuits', 'sources' => ['competitor']], $topic));
+        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'baby boy clothing', 'sources' => ['competitor']], $topic));
+        $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'baby bouncer', 'sources' => ['ideas']], $topic));
+        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'newborn sleepsuits', 'sources' => ['ideas']], KeywordResearch::topicWords(['baby sleepsuits'])));
         $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'marks & spencer near me', 'sources' => ['competitor']], $topic));
         $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'lego', 'sources' => ['competitor']], $topic));
         $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'lucy and sam', 'sources' => ['search_console']], $topic));
