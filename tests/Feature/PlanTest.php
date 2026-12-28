@@ -162,6 +162,24 @@ class PlanTest extends TestCase
             ->assertSee('Google search')->assertSee('Ranks for: courier sri lanka');
     }
 
+    public function test_gemini_search_runs_when_dataforseo_finds_no_competitors(): void
+    {
+        $project = $this->project();
+        $project->keywords()->create(['keyword' => 'courier sri lanka', 'source' => 'manual']);
+        $this->fakeGeminiSearch();
+
+        $data = $this->createMock(KeywordDataProvider::class);
+        $data->method('competitors')->willReturn([['domain' => 'parcel.lk', 'shared_keywords' => 3, 'organic_keywords' => 5, 'estimated_traffic' => 1]]);
+        $ai = $this->createMock(AiManager::class);
+        $ai->method('run')->willThrowException(new RuntimeException('no AI summary in this test'));
+
+        $step = $project->steps()->firstOrFail();
+        (new DiscoverCompetitors($project->id, $step->id))->handle($data, $ai, app(SnapshotService::class), app(GeminiCompetitorFinder::class));
+
+        $this->assertSame(['rival.lk'], $project->competitors()->pluck('domain')->all());
+        $this->assertStringContainsString('DataForSEO has no ranking data for this site in this country yet', $step->refresh()->data['notice']);
+    }
+
     public function test_notice_says_why_gemini_backup_did_not_run(): void
     {
         $project = $this->project();

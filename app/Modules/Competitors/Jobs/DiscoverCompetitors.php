@@ -44,10 +44,12 @@ class DiscoverCompetitors implements ShouldQueue
 
         if ($this->discover && $project->setting('suggest_competitors', true)) {
             try {
+                $added = 0;
                 foreach ($data->competitors($project->domain, $project->country, $project->language, 8) as $row) {
                     if ($row['domain'] === $project->domain) {
                         continue;
                     }
+                    $added++;
                     Competitor::updateOrCreate(
                         ['project_id' => $project->id, 'domain' => $row['domain']],
                         [
@@ -57,6 +59,14 @@ class DiscoverCompetitors implements ShouldQueue
                             'metrics_at' => now(),
                         ],
                     );
+                }
+                // DataForSEO answered but knows no competitors: the site ranks for too few searches in
+                // this market. Not an error, but the same backup search helps.
+                if ($added === 0) {
+                    $country = \App\Modules\Projects\Http\ProjectController::COUNTRIES[$project->country] ?? $project->country;
+                    $notice = $this->findWithGemini($project, $finder,
+                        "DataForSEO has no ranking data for {$project->domain} in {$country} yet: the site ranks for too few Google searches there to match it with competitors.",
+                        'DataForSEO has no ranking data for this site in this country yet');
                 }
             } catch (Throwable $e) {
                 Log::warning('Competitor discovery skipped', ['project' => $project->id, 'error' => $e->getMessage()]);
@@ -124,7 +134,7 @@ class DiscoverCompetitors implements ShouldQueue
      * Backup discovery when DataForSEO is unavailable: live Google searches through Gemini.
      * Returns the notice to show, or null when Gemini could not help either.
      */
-    private function findWithGemini(Project $project, ?GeminiCompetitorFinder $finder, string $dataNotice): string
+    private function findWithGemini(Project $project, ?GeminiCompetitorFinder $finder, string $dataNotice, string $because = 'DataForSEO is unavailable'): string
     {
         if (! $finder) {
             return $dataNotice;
@@ -162,8 +172,8 @@ class DiscoverCompetitors implements ShouldQueue
         }
 
         return $found
-            ? 'Found '.count($found).' competitor(s) with live Google searches (through Gemini), because DataForSEO is unavailable. Keyword and traffic numbers appear once DataForSEO works again.'
-            : 'Google searches (through Gemini) found no clear competitors. Add them by hand below.';
+            ? 'Found '.count($found).' competitor(s) with live Google searches (through Gemini), because '.$because.'. Keyword and traffic numbers appear once DataForSEO has data for them.'
+            : $dataNotice.' Google searches (through Gemini) found no clear competitors either. Add them by hand below.';
     }
 
     /** Plain-English reason automatic discovery did not run. */
