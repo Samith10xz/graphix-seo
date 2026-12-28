@@ -58,7 +58,12 @@ class PlanController extends Controller
     /** Step 2: the candidate pool, filtered, sorted and paged on the server. */
     private function researchView(Request $request, Project $project, ProjectStep $step): array
     {
-        $all = collect($step->data['candidates'] ?? []);
+        $R = \App\Modules\Keywords\Services\KeywordResearch::class;
+        $everything = collect($step->data['candidates'] ?? []);
+        $topicWords = $R::topicWords($step->data['seeds'] ?? [], $everything->all());
+        $everything = $everything->map(fn ($c) => $c + ['on_topic' => $R::onTopic($c, $topicWords)]);
+        $topic = $request->query('topic') === 'off' ? 'off' : ($request->query('topic') === 'all' ? 'all' : 'on');
+        $all = $topic === 'all' ? $everything : $everything->where('on_topic', $topic === 'on')->values();
         $tracked = $project->keywords()->pluck('keyword')->map(fn ($k) => mb_strtolower($k))->flip();
         $verdict = array_key_exists((string) $request->query('verdict'), \App\Modules\Keywords\Services\KeywordResearch::VERDICTS) ? $request->query('verdict') : null;
         $source = array_key_exists((string) $request->query('source'), \App\Modules\Keywords\Services\KeywordResearch::SOURCES) ? $request->query('source') : null;
@@ -76,7 +81,8 @@ class PlanController extends Controller
             ['path' => $request->url(), 'query' => $request->query()]);
 
         return [
-            'rows' => $paged, 'tracked' => $tracked, 'verdict' => $verdict, 'source' => $source, 'intent' => $intent, 'search' => $q, 'sort' => $sort,
+            'rows' => $paged, 'tracked' => $tracked, 'topic' => $topic,
+            'topicCounts' => ['on' => $everything->where('on_topic', true)->count(), 'off' => $everything->where('on_topic', false)->count()], 'verdict' => $verdict, 'source' => $source, 'intent' => $intent, 'search' => $q, 'sort' => $sort,
             'counts' => [
                 'all' => $all->count(),
                 'verdict' => $all->countBy('verdict')->all(),
