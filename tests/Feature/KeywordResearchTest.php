@@ -125,7 +125,9 @@ class KeywordResearchTest extends TestCase
     {
         $this->assertSame('marksandspencer', KeywordResearch::squash('Marks & Spencer'));
         $topic = KeywordResearch::topicWords(['organic baby clothes'], []);
-        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'babies sleepsuits', 'sources' => ['competitor']], $topic));
+        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'baby boy clothing', 'sources' => ['competitor']], $topic));
+        $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'baby bouncer', 'sources' => ['ideas']], $topic));
+        $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'newborn sleepsuits', 'sources' => ['ideas']], KeywordResearch::topicWords(['baby sleepsuits'])));
         $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'marks & spencer near me', 'sources' => ['competitor']], $topic));
         $this->assertFalse(KeywordResearch::onTopic(['keyword' => 'lego', 'sources' => ['competitor']], $topic));
         $this->assertTrue(KeywordResearch::onTopic(['keyword' => 'lucy and sam', 'sources' => ['search_console']], $topic));
