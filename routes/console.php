@@ -68,3 +68,10 @@ Schedule::call(function () {
         ->filter(fn (Project $p) => filled($p->setting('gsc.property')))
         ->each(fn (Project $p) => \App\Modules\SearchConsole\Jobs\SyncSearchConsole::dispatch($p->id));
 })->dailyAt('04:15')->name('gsc:sync-all');
+
+// Google Analytics 4: the same, half an hour later.
+Schedule::call(function () {
+    Project::query()->get()
+        ->filter(fn (Project $p) => filled($p->setting('ga4.property')))
+        ->each(fn (Project $p) => \App\Modules\Analytics\Jobs\SyncAnalytics::dispatch($p->id));
+})->dailyAt('04:45')->name('ga4:sync-all');
