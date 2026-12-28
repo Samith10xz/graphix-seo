@@ -30,6 +30,8 @@ class KeywordController extends Controller
         $history = \App\Modules\Keywords\Models\RankCheck::whereIn('keyword_id', $keywords->pluck('id'))
             ->where('checked_on', '>=', now()->subWeeks(12)->toDateString())->orderBy('checked_on')->get()->groupBy('keyword_id');
         $view = in_array($request->query('show'), ['parked'], true) ? 'parked' : 'targeting';
+        $pos = array_key_exists((string) $request->query('pos'), self::POSITION_FILTERS) ? $request->query('pos') : null;
+        $op = array_key_exists((string) $request->query('op'), self::ONPAGE_FILTERS) ? $request->query('op') : null;
         $sort = in_array($request->query('sort'), ['position', 'change', 'volume', 'keyword'], true) ? $request->query('sort') : 'position';
         $crawl = $this->insights->latestCrawl($project);
         $usage = $this->insights->usageByKeyword($project, $crawl);
@@ -68,7 +70,12 @@ class KeywordController extends Controller
             'history' => $history,
             'view' => $view,
             'sort' => $sort,
-            'listed' => $this->sorted($view === 'parked' ? $parked : $keywords, $sort),
+            'pos' => $pos,
+            'op' => $op,
+            'listed' => $this->page($request, $this->sorted($this->positionFilter($view === 'parked' ? $parked : $keywords, $pos, $history), $sort), 20, 'page', 'map'),
+            'onpage' => $onpage = $this->onPageRows($keywords, $usage),
+            'onpageCounts' => collect(self::ONPAGE_FILTERS)->map(fn ($l, $k) => $onpage->where('state', $k)->count())->all(),
+            'onpageRows' => $this->page($request, $op ? $onpage->where('state', $op)->values() : $onpage, 10, 'hp', 'onpage'),
             'ranks' => [
                 'top3' => $keywords->filter(fn ($k) => $k->position !== null && $k->position <= 3)->count(),
                 'top10' => $keywords->filter(fn ($k) => $k->position !== null && $k->position <= 10)->count(),
@@ -80,6 +87,67 @@ class KeywordController extends Controller
                 'last' => $keywords->max('ranked_on'),
             ],
         ]);
+    }
+
+    public const POSITION_FILTERS = ['top3' => 'In the top 3', 'top10' => 'On page 1 (top 10)', 'top100' => 'In the top 100', 'up' => 'Moved up', 'down' => 'Moved down'];
+
+    public const ONPAGE_FILTERS = ['work' => 'Needs work', 'poor' => 'Poor', 'missing' => 'Not on any page', 'good' => 'Good'];
+
+    private function positionFilter($keywords, ?string $pos, $history)
+    {
+        if (! $pos) {
+            return $keywords;
+        }
+
+        return $keywords->filter(function ($k) use ($pos, $history) {
+            $c = RankService::change($k->position, $k->position_prev, $this->checkedTwice($k, $history));
+
+            return match ($pos) {
+                'top3' => $k->position !== null && $k->position <= 3,
+                'top10' => $k->position !== null && $k->position <= 10,
+                'top100' => $k->position !== null,
+                'up' => (is_int($c) && $c > 0) || $c === 'new',
+                'down' => (is_int($c) && $c < 0) || $c === 'lost',
+            };
+        })->values();
+    }
+
+    /**
+     * The on-page check, one row per keyword: the page that uses it best (its target page if it has one),
+     * the score, and the placement checks it misses. Biggest search volume first, so the fixes worth most come first.
+     */
+    private function onPageRows($keywords, $usage)
+    {
+        $rows = $keywords->map(function ($k) use ($usage) {
+            $all = $usage->get($k->id, collect());
+            $best = $all->firstWhere('is_target', true) ?? $all->sortByDesc('score')->first();
+            $score = $best?->score;
+            $missing = $best ? collect(KeywordInsights::CHECK_LABELS)->filter(fn ($l, $key) => ! (($best->checks ?? [])[$key] ?? false))->values()->all() : [];
+
+            return ['keyword' => $k, 'usage' => $best, 'score' => $score, 'missing' => $missing,
+                'pages' => $all->where('score', '>=', KeywordInsights::COMPETING)->count(),
+                'state' => match (true) {
+                    $best === null => 'missing',
+                    $score >= KeywordInsights::WELL_PLACED => 'good',
+                    $score >= 40 => 'work',
+                    default => 'poor',
+                }];
+        });
+        $pageUrls = \App\Modules\Crawler\Models\Page::whereIn('id', $rows->pluck('usage.page_id')->filter()->unique())->pluck('url', 'id');
+
+        return $rows->map(fn ($r) => $r + ['url' => $r['usage'] ? $pageUrls->get($r['usage']->page_id) : null])
+            ->sortBy(fn ($r) => [['work' => 0, 'poor' => 1, 'missing' => 2, 'good' => 3][$r['state']], -($r['keyword']->volume ?? 0), $r['keyword']->keyword])
+            ->values();
+    }
+
+    private function page(Request $request, $items, int $per, string $name, string $anchor)
+    {
+        $page = max(1, (int) $request->query($name, 1));
+        $last = max(1, (int) ceil($items->count() / $per));
+        $page = min($page, $last);
+
+        return (new \Illuminate\Pagination\LengthAwarePaginator($items->slice(($page - 1) * $per, $per)->values(), $items->count(), $per, $page,
+            ['path' => $request->url(), 'pageName' => $name]))->appends($request->except($name))->fragment($anchor);
     }
 
     public function checkedTwice($keyword, $history): bool
