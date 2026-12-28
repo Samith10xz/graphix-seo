@@ -150,7 +150,7 @@ class ScreensTest extends TestCase
         (new AnalyzeKeywordUsage(Crawl::firstOrFail()->id))->handle(app(\App\Modules\Keywords\Services\KeywordUsageAnalyzer::class));
 
         $this->get("/projects/{$project->id}/keywords")->assertOk()
-            ->assertSee('Keyword × page heatmap')->assertSee('Placement checks')->assertSee('Orphan keywords');
+            ->assertSee('On-page check')->assertSee('Placement checks')->assertSee('Orphan keywords');
     }
 
     public function test_other_workspaces_cannot_see_a_project(): void

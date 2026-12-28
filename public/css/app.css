@@ -138,3 +138,5 @@ a.c:hover{filter:brightness(.95)}
 .side-links{display:flex;flex-direction:column;gap:2px;flex:1}
 .menu-btn{display:none;min-height:44px;padding:0 16px;border-radius:10px;background:#1E293B;color:#fff;border:0;font:inherit;font-weight:600;cursor:pointer}
 @media (max-width:760px){.side{max-width:none;flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:10px 14px}.app{align-content:flex-start}.side .brand{padding:4px 2px}.menu-btn{display:block}.side-links{display:none;flex:1 1 100%;padding-top:10px}.side.open .side-links{display:flex}.main{padding:16px}.guest .card{padding:22px}}
+.statlink{display:block;transition:background .15s}
+.statlink:hover,.statlink.on{background:#EEF2FF}

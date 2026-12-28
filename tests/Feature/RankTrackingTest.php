@@ -99,6 +99,19 @@ class RankTrackingTest extends TestCase
             ->assertSee('Google positions')->assertSee('▲ 8')->assertSee('/collections/baby')->assertSee('Not targeting');
     }
 
+    public function test_position_numbers_filter_the_map_and_lists_are_paged(): void
+    {
+        for ($i = 1; $i <= 25; $i++) {
+            $this->project->keywords()->create(['keyword' => "organic sleepsuit {$i}", 'position' => $i, 'ranked_on' => now()->toDateString()]);
+        }
+        $url = "/projects/{$this->project->id}/keywords";
+        $this->get($url)->assertOk()->assertSee('Showing 1–20 of 26')->assertSee('?pos=top10', false)->assertSee('On-page check');
+        $this->get("{$url}?pos=top10")->assertOk()->assertSee('On page 1 (top 10) <b>10</b>', false)
+            ->assertSee('organic sleepsuit 10')->assertDontSee('organic sleepsuit 11<');
+        $this->get("{$url}?pos=top3")->assertOk()->assertSee('organic sleepsuit 3')->assertDontSee('organic sleepsuit 4<');
+        $this->get("{$url}?page=2")->assertOk()->assertSee('Showing 21–26 of 26');
+    }
+
     public function test_not_in_top_100_is_recorded_as_no_position(): void
     {
         $ranks = app(RankService::class);
