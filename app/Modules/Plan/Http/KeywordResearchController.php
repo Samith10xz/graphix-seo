@@ -46,9 +46,16 @@ class KeywordResearchController extends Controller
             return back()->withErrors(['keywords' => 'Those keywords are not in this research. Refresh the page and pick again.']);
         }
         $added = $result['added'];
+        if ($added) {
+            try {
+                app(\App\Modules\Keywords\Ranks\RankService::class)->queueDue($project); // first Google position for the new ones
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Rank queue failed', ['project' => $project->id, 'error' => $e->getMessage()]);
+            }
+        }
 
         return back()->with('status', $added
-            ? "Added {$added} keyword(s) to the Keyword Map. ".$project->keywords()->count().' in total.'
+            ? "Added {$added} keyword(s) to the Keyword Map. ".$project->keywords()->count().' in total. Their Google positions come in over the next 10–30 minutes.'
             : 'Those keywords are already in the Keyword Map.');
     }
 

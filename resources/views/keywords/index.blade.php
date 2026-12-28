@@ -1,6 +1,8 @@
 @extends('layouts.app', ['title' => 'Keywords · '.$project->domain])
 @use('App\Support\Ui')
 @use('Illuminate\Support\Str')
+@use('App\Modules\Keywords\Models\Keyword')
+@use('App\Modules\Keywords\Ranks\RankService')
 
 @section('content')
 @include('partials.project-header', ['section' => 'Keyword Tracker'])
@@ -11,6 +13,30 @@
     <div class="card"><div class="big" style="color:#B45309">{{ $summary['needs_fixes'] }}</div><div class="muted small">need on-page fixes</div></div>
     <div class="card"><div class="big" style="color:#B91C1C">{{ $summary['cannibalised'] }}</div><div class="muted small">cannibalised: 2+ pages compete</div></div>
 </div>
+
+<section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
+        <div>
+            <p class="ct">Google positions</p>
+            <div class="muted xs">Google {{ \App\Support\Markets::name($project->markets()[0]['country']) }}, mobile, checked every week.
+                @if ($ranks['last']) Last check {{ \Illuminate\Support\Carbon::parse($ranks['last'])->format('j M') }}. @endif
+                @if ($ranks['waiting']) {{ $ranks['waiting'] }} check(s) waiting for Google results. @endif
+            </div>
+        </div>
+        <form method="post" action="{{ route('keywords.ranks', $project) }}">@csrf<button class="btn2 btn-sm" type="submit">Check positions now</button></form>
+    </div>
+    @if ($ranks['checked'] === 0)
+        <div class="muted small" style="margin-top:10px">No positions yet. Press <strong>Check positions now</strong>, or they come in with the next morning check.</div>
+    @else
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-top:12px">
+        <div><div class="big">{{ $ranks['top3'] }}</div><div class="muted small">in the top 3</div></div>
+        <div><div class="big">{{ $ranks['top10'] }}</div><div class="muted small">on page 1 (top 10)</div></div>
+        <div><div class="big">{{ $ranks['top100'] }}</div><div class="muted small">in the top 100</div></div>
+        <div><div class="big" style="color:#166534">▲ {{ $ranks['up'] }}</div><div class="muted small">moved up</div></div>
+        <div><div class="big" style="color:#B91C1C">▼ {{ $ranks['down'] }}</div><div class="muted small">moved down</div></div>
+    </div>
+    @endif
+</section>
 
 <div class="row-wrap">
 <section class="card" style="flex:3 1 520px">
@@ -143,30 +169,79 @@
 </section>
 @endif
 
-@if ($keywords->isNotEmpty())
+@if ($keywords->isNotEmpty() || $parked->isNotEmpty())
+@php $sortLink = fn ($k) => route('keywords.index', array_filter([$project, 'show' => $view === 'parked' ? 'parked' : null, 'sort' => $k])); @endphp
 <section class="card" style="padding:0">
-    <div style="padding:18px 20px 8px"><p class="ct" style="margin:0">All keywords</p></div>
+    <div style="padding:18px 20px 8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div><p class="ct" style="margin:0">Keyword Map</p><div class="muted xs">The keywords the SEO plan works on. Each step moves them on: {{ implode(' → ', Keyword::STAGES) }}.</div></div>
+        <div style="display:flex;gap:8px">
+            <a class="chip {{ $view === 'targeting' ? 'on' : '' }}" href="{{ route('keywords.index', $project) }}">Targeting <b>{{ $keywords->count() }}</b></a>
+            @if ($parked->isNotEmpty())<a class="chip {{ $view === 'parked' ? 'on' : '' }}" href="{{ route('keywords.index', [$project, 'show' => 'parked']) }}">Not targeting <b>{{ $parked->count() }}</b></a>@endif
+        </div>
+    </div>
     <div class="scroll">
     <table class="data">
-        <thead><tr><th>Keyword</th><th>Target page</th><th>Best score</th><th>Pages using it</th><th>Source</th><th></th></tr></thead>
+        <thead><tr>
+            <th><a href="{{ $sortLink('keyword') }}" style="color:inherit">Keyword</a></th>
+            <th><a href="{{ $sortLink('position') }}" style="color:inherit">Position{{ $sort === 'position' ? ' ↑' : '' }}</a></th>
+            <th><a href="{{ $sortLink('change') }}" style="color:inherit">Change{{ $sort === 'change' ? ' ↓' : '' }}</a></th>
+            <th>Trend</th>
+            <th><a href="{{ $sortLink('volume') }}" style="color:inherit">Searches{{ $sort === 'volume' ? ' ↓' : '' }}</a></th>
+            <th>KD</th><th>Stage</th><th>Ranking page</th><th>Target page</th><th>On-page</th><th></th>
+        </tr></thead>
         <tbody>
-        @foreach ($keywords as $kw)
-            @php $rows = $usage->get($kw->id, collect()); @endphp
-            @php $best = $insights->bestScore($rows); @endphp
+        @forelse ($listed as $kw)
+            @php
+                $best = $insights->bestScore($usage->get($kw->id, collect()));
+                $h = $history->get($kw->id, collect());
+                $change = RankService::change($kw->position, $kw->position_prev, $h->count() >= 2);
+            @endphp
             <tr>
                 <td style="font-weight:500"><a href="{{ route('keywords.index', [$project, 'k' => $kw->id]) }}" style="color:inherit">{{ $kw->keyword }}</a></td>
+                <td class="m" style="font-weight:700">
+                    @if ($kw->rank_task_id && ! $kw->ranked_on)<span class="muted xs">checking…</span>
+                    @elseif (! $kw->ranked_on) <span class="muted">—</span>
+                    @else {{ $kw->position ?? '100+' }} @endif
+                </td>
+                <td class="m">
+                    @if ($change === 'new')<span style="color:#166534">new</span>
+                    @elseif ($change === 'lost')<span style="color:#B91C1C">lost</span>
+                    @elseif (is_int($change) && $change > 0)<span style="color:#166534">▲ {{ $change }}</span>
+                    @elseif (is_int($change) && $change < 0)<span style="color:#B91C1C">▼ {{ -$change }}</span>
+                    @elseif ($change === 0)<span class="muted">=</span>
+                    @else <span class="muted">—</span> @endif
+                </td>
+                <td>
+                    @if ($h->count() >= 2)
+                        @php
+                            $pts = $h->values()->map(fn ($c, $i) => [$i, $c->position ?? 101]);
+                            $n = max(1, $pts->count() - 1);
+                            $path = $pts->map(fn ($p) => round($p[0] / $n * 70, 1).','.round(($p[1] - 1) / 100 * 22 + 1, 1))->implode(' ');
+                        @endphp
+                        <svg width="72" height="24" viewBox="0 0 72 24" role="img" aria-label="Position over the last {{ $h->count() }} checks"><polyline points="{{ $path }}" fill="none" stroke="#4F46E5" stroke-width="1.6"/></svg>
+                    @else <span class="muted xs">—</span> @endif
+                </td>
+                <td class="m">{{ $kw->volume !== null ? Ui::num($kw->volume) : ($kw->volume_range ?: '—') }}</td>
+                <td class="m">{{ $kw->difficulty ?? '—' }}</td>
+                <td><span class="pill neutral">{{ Keyword::STAGES[$kw->stage] ?? ucfirst($kw->stage) }}</span></td>
+                <td class="url">{{ $kw->ranking_url ? Ui::path($kw->ranking_url) : '—' }}</td>
                 <td class="url">{{ $kw->target_url ? Ui::path($kw->target_url) : '—' }}</td>
                 <td>@if ($best !== null)<span class="pill {{ $best >= 75 ? 'ok' : ($best >= 40 ? 'warn' : 'crit') }}">{{ $best }}</span>@else — @endif</td>
-                <td>{{ $rows->count() }}</td>
-                <td class="muted">{{ ucfirst($kw->source) }}</td>
-                <td>
-                    <form method="post" action="{{ route('keywords.destroy', [$project, $kw]) }}" onsubmit="return confirm('Remove “{{ addslashes($kw->keyword) }}”?')">
+                <td style="white-space:nowrap">
+                    <form method="post" action="{{ route('keywords.status', [$project, $kw]) }}" style="display:inline">
+                        @csrf @method('patch')
+                        <input type="hidden" name="status" value="{{ $kw->status === 'targeting' ? 'not_targeting' : 'targeting' }}">
+                        <button class="linkbtn" type="submit">{{ $kw->status === 'targeting' ? 'Not targeting' : 'Target again' }}</button>
+                    </form>
+                    <form method="post" action="{{ route('keywords.destroy', [$project, $kw]) }}" onsubmit="return confirm('Remove “{{ addslashes($kw->keyword) }}” and its position history?')" style="display:inline;margin-left:10px">
                         @csrf @method('delete')
                         <button class="linkbtn" type="submit" style="color:#B91C1C">Remove</button>
                     </form>
                 </td>
             </tr>
-        @endforeach
+        @empty
+            <tr><td colspan="11" class="empty">No keywords here.</td></tr>
+        @endforelse
         </tbody>
     </table>
     </div>

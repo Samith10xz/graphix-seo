@@ -116,7 +116,7 @@ class SeoTools
                 ], ['url'], $write),
 
             $this->tool('list_keywords', 'List tracked keywords',
-                'Tracked keywords with their target page, best placement score (0-100), whether well placed, the placement checks that fail with fixes, and cannibalisation (several pages competing).',
+                'Keyword Map: each keyword with its weekly Google position (main market, mobile; null = not in the top 100 or not checked yet) and the one before, ranking page, plan stage, status (targeting or not_targeting), target page, best placement score (0-100), the placement checks that fail with fixes, and cannibalisation (several pages competing).',
                 ['project' => $project], ['project'], $read),
 
             $this->tool('add_keywords', 'Add keywords',
@@ -472,6 +472,12 @@ class SeoTools
 
                 return [
                     'keyword' => $k->keyword,
+                    'status' => $k->status,
+                    'stage' => $k->stage,
+                    'position' => $k->ranked_on ? $k->position : null,
+                    'position_before' => $k->position_prev,
+                    'ranking_url' => $k->ranking_url,
+                    'position_checked_on' => $k->ranked_on?->toDateString(),
                     'target_url' => $k->target_url,
                     'volume' => $k->volume ?? $k->volume_range,
                     'difficulty' => $k->difficulty,
