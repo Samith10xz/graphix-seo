@@ -502,6 +502,7 @@ class ComposerStaticInit9915a41d980dd835346fc49a309026ac
         'App\\Modules\\Analytics\\Services\\AnalyticsClient' => __DIR__ . '/../..' . '/app/Modules/Analytics/Services/AnalyticsClient.php',
         'App\\Modules\\Analytics\\Services\\AnalyticsReport' => __DIR__ . '/../..' . '/app/Modules/Analytics/Services/AnalyticsReport.php',
         'App\\Modules\\Competitors\\Http\\CompetitorController' => __DIR__ . '/../..' . '/app/Modules/Competitors/Http/CompetitorController.php',
+        'App\\Modules\\Competitors\\Http\\CompetitorKeywordsController' => __DIR__ . '/../..' . '/app/Modules/Competitors/Http/CompetitorKeywordsController.php',
         'App\\Modules\\Competitors\\Jobs\\DiscoverCompetitors' => __DIR__ . '/../..' . '/app/Modules/Competitors/Jobs/DiscoverCompetitors.php',
         'App\\Modules\\Competitors\\Jobs\\SnapshotCompetitor' => __DIR__ . '/../..' . '/app/Modules/Competitors/Jobs/SnapshotCompetitor.php',
         'App\\Modules\\Competitors\\Models\\Competitor' => __DIR__ . '/../..' . '/app/Modules/Competitors/Models/Competitor.php',

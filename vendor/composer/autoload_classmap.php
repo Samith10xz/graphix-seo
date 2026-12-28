@@ -28,6 +28,7 @@ return array(
     'App\\Modules\\Analytics\\Services\\AnalyticsClient' => $baseDir . '/app/Modules/Analytics/Services/AnalyticsClient.php',
     'App\\Modules\\Analytics\\Services\\AnalyticsReport' => $baseDir . '/app/Modules/Analytics/Services/AnalyticsReport.php',
     'App\\Modules\\Competitors\\Http\\CompetitorController' => $baseDir . '/app/Modules/Competitors/Http/CompetitorController.php',
+    'App\\Modules\\Competitors\\Http\\CompetitorKeywordsController' => $baseDir . '/app/Modules/Competitors/Http/CompetitorKeywordsController.php',
     'App\\Modules\\Competitors\\Jobs\\DiscoverCompetitors' => $baseDir . '/app/Modules/Competitors/Jobs/DiscoverCompetitors.php',
     'App\\Modules\\Competitors\\Jobs\\SnapshotCompetitor' => $baseDir . '/app/Modules/Competitors/Jobs/SnapshotCompetitor.php',
     'App\\Modules\\Competitors\\Models\\Competitor' => $baseDir . '/app/Modules/Competitors/Models/Competitor.php',
