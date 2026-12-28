@@ -48,6 +48,14 @@ class InsightTools
                     'search' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Rows (default 50)']],
                 ['project', 'view'], $read),
 
+            $this->tool('get_competitor_keywords', 'Get competitor keywords',
+                'The Google searches the project and one competitor both rank for (type=shared, with both positions), or the ones only the competitor ranks for (type=gap), most searched first, from DataForSEO for one of the project\'s markets. Each lookup costs about a cent the first time in a week. Use track_search_terms or add_keywords to track the ones that fit.',
+                ['project' => $project, 'competitor' => ['type' => 'string', 'description' => 'Competitor domain, e.g. babymori.com. See list_competitors.'],
+                    'type' => ['type' => 'string', 'enum' => ['shared', 'gap'], 'description' => 'Default shared'],
+                    'market' => ['type' => 'string', 'description' => 'Country code of one of the project\'s markets (default: the main one)'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 50']],
+                ['project', 'competitor'], ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true]),
+
             $this->tool('set_project_markets', 'Set project markets',
                 'Change where the project wants to rank: the main country and language (used for keyword volumes) and up to 5 extra markets. Competitor Analysis looks for competitors in every market. Countries are two-letter codes (GB, US, DE, AE …); a missing language uses the country\'s usual one. extra_markets replaces the whole list ([] removes them). Owners and managers only.',
                 ['project' => $project, 'country' => ['type' => 'string', 'description' => 'Main market, e.g. GB'], 'language' => ['type' => 'string', 'enum' => array_keys(\App\Support\Markets::LANGUAGES)],
@@ -79,6 +87,7 @@ class InsightTools
             'get_analytics' => $this->getAnalytics($user, $args),
             'compare_crawls' => $this->compareCrawls($user, $args),
             'set_project_markets' => $this->setMarkets($user, $args),
+            'get_competitor_keywords' => $this->competitorKeywords($user, $args),
             'explore_crawl' => $this->exploreCrawl($user, $args),
             'sync_analytics' => $this->syncAnalytics($user, $args),
             default => throw new ToolError("Unknown tool: {$name}"),
@@ -132,6 +141,29 @@ class InsightTools
         }
 
         return null;
+    }
+
+    private function competitorKeywords(User $user, array $args): array
+    {
+        $project = $this->project($user, $args);
+        $domain = \App\Modules\Projects\Services\ProjectService::domainOf('https://'.preg_replace('#^https?://#i', '', trim((string) ($args['competitor'] ?? ''))));
+        $competitor = $project->competitors()->where('domain', $domain)->first()
+            ?? throw new ToolError("{$domain} is not a competitor of this project. Use list_competitors, or add_competitors first.");
+        $type = $this->oneOf($args, 'type', ['shared', 'gap']) ?? 'shared';
+        $markets = $project->markets();
+        $country = strtoupper((string) ($args['market'] ?? $markets[0]['country']));
+        $market = collect($markets)->firstWhere('country', $country)
+            ?? throw new ToolError("{$country} is not one of this project's markets (".implode(', ', array_column($markets, 'country')).'). Use set_project_markets to add it.');
+
+        try {
+            $rows = \App\Modules\Competitors\Http\CompetitorKeywordsController::fetch(app(\App\Contracts\KeywordDataProvider::class), $project, $competitor, $type, $market);
+        } catch (\Throwable $e) {
+            throw new ToolError(\App\Modules\Competitors\Jobs\DiscoverCompetitors::noticeFor($e));
+        }
+        $tracked = $project->keywords()->pluck('keyword')->map(fn ($k) => mb_strtolower($k))->flip();
+
+        return ['project' => $project->domain, 'competitor' => $competitor->domain, 'type' => $type, 'market' => $market,
+            'keywords' => array_map(fn ($r) => $r + ['tracked' => isset($tracked[mb_strtolower($r['keyword'])])], array_slice($rows, 0, $this->intArg($args, 'limit', 50, 1, 100)))];
     }
 
     private function setMarkets(User $user, array $args): array

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Modules\Competitors\Http\CompetitorController;
+use App\Modules\Competitors\Http\CompetitorKeywordsController;
 use App\Modules\Analytics\Http\AnalyticsController;
 use App\Modules\Crawler\Http\CrawlSettingsController;
 use App\Modules\Crawler\Http\ExplorerController;
@@ -62,6 +63,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/competitors', [CompetitorController::class, 'store'])->name('competitors.store');
     Route::patch('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'update'])->name('competitors.update');
     Route::delete('/projects/{project}/competitors/{competitor}', [CompetitorController::class, 'destroy'])->name('competitors.destroy');
+    Route::get('/projects/{project}/competitors/{competitor}/keywords', [CompetitorKeywordsController::class, 'show'])->name('competitors.keywords');
+    Route::post('/projects/{project}/competitors/{competitor}/keywords', [CompetitorKeywordsController::class, 'track'])->name('competitors.keywords.track');
 
     // Google Search Console
     Route::get('/projects/{project}/search-console', [SearchConsoleController::class, 'index'])->name('gsc.index');

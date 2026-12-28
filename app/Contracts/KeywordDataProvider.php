@@ -18,4 +18,13 @@ interface KeywordDataProvider
      * @return array<string, array{volume:?int, difficulty:?int, cpc:?float, intent:?string}>
      */
     public function keywordMetrics(array $keywords, string $country, string $language): array;
+
+    /**
+     * Keywords two domains have in common in Google ($shared = true), or the keywords $domain ranks
+     * for and $other does not ($shared = false), most searched first.
+     *
+     * @return list<array{keyword:string, volume:?int, difficulty:?int, cpc:?float, intent:?string,
+     *     rank:?int, url:?string, other_rank:?int, other_url:?string}> rank/url belong to $domain
+     */
+    public function domainKeywords(string $domain, string $other, bool $shared, string $country, string $language, int $limit = 100): array;
 }

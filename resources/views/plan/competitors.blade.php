@@ -131,6 +131,7 @@
                 <td style="font-weight:500">
                     <a href="https://{{ $c->domain }}" target="_blank" rel="noopener">{{ $c->domain }}</a>
                     <span class="pill neutral">{{ match ($c->source) { 'manual' => 'Added', 'search' => 'Google search', default => 'Found' } }}</span>
+                    <a class="xs" href="{{ route('competitors.keywords', [$project, $c]) }}" style="margin-left:4px">Keywords →</a>
                     @if (! empty($c->metrics['search']['keywords']))
                         <div class="muted xs" style="white-space:normal;max-width:320px;margin-top:4px">Ranks for: {{ implode(', ', array_slice($c->metrics['search']['keywords'], 0, 4)) }}</div>
                     @endif
