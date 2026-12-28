@@ -10,6 +10,7 @@ use App\Modules\Crawler\Models\Page;
 use App\Modules\Crawler\Services\CrawlStats;
 use App\Modules\Crawler\Services\Fetcher;
 use App\Modules\Keywords\Models\KeywordPageUsage;
+use App\Modules\Mcp\Tools\Concerns\ToolHelpers;
 use App\Modules\Keywords\Services\KeywordInsights;
 use App\Modules\Keywords\Services\KeywordService;
 use App\Modules\Projects\Http\ProjectController;
@@ -25,6 +26,8 @@ use InvalidArgumentException;
  */
 class SeoTools
 {
+    use ToolHelpers;
+
     public const PAGE_FILTERS = ['all', 'redirects', 'broken', 'noindex', 'h1_missing', 'title_long', 'description_missing', 'thin_content', 'slow_response'];
 
     public const PAGE_SORTS = ['url', 'status_code', 'word_count', 'depth', 'inlinks', 'load_ms', 'seo_score'];
@@ -34,6 +37,7 @@ class SeoTools
         private KeywordInsights $insights,
         private KeywordService $keywords,
         private ProjectService $projects,
+        private WorkflowTools $workflow,
     ) {}
 
     /** Tool definitions for tools/list. */
@@ -141,6 +145,9 @@ class SeoTools
             $this->tool('get_plan', 'Get SEO plan',
                 'The project\'s SEO plan steps in order, with status (locked, ready, generating, review, approved), notes and working data.',
                 ['project' => $project], ['project'], $read),
+
+            // Plan actions, competitors and Search Console live in WorkflowTools.
+            ...$this->workflow->definitions(),
         ];
     }
 
@@ -162,7 +169,9 @@ class SeoTools
             'set_keyword_target' => $this->setKeywordTarget($user, $args),
             'remove_keyword' => $this->removeKeyword($user, $args),
             'get_plan' => $this->getPlan($user, $args),
-            default => throw new ToolError("Unknown tool: {$name}"),
+            default => $this->workflow->has($name)
+                ? $this->workflow->call($user, $name, $args)
+                : throw new ToolError("Unknown tool: {$name}"),
         };
     }
 
@@ -558,44 +567,6 @@ class SeoTools
 
     // ── Helpers ──────────────────────────────────────────────────────────
 
-    private function tool(string $name, string $title, string $description, array $properties, array $required, array $annotations): array
-    {
-        $schema = ['type' => 'object', 'properties' => (object) $properties];
-        if ($required) {
-            $schema['required'] = $required;
-        }
-
-        return [
-            'name' => $name,
-            'title' => $title,
-            'description' => $description,
-            'inputSchema' => $schema,
-            'annotations' => ['title' => $title] + $annotations,
-        ];
-    }
-
-    /** Find a project by id or domain, only within the user's workspaces. */
-    private function project(User $user, array $args): Project
-    {
-        $ref = trim((string) ($args['project'] ?? ''));
-        if ($ref === '') {
-            throw new ToolError('project is required (an id or a domain). Use list_projects.');
-        }
-        $query = Project::whereIn('workspace_id', $user->workspaces()->pluck('workspaces.id'));
-        $project = ctype_digit($ref)
-            ? (clone $query)->whereKey((int) $ref)->first()
-            : null;
-        if (! $project) {
-            $domain = ProjectService::domainOf(preg_match('#^https?://#i', $ref) ? $ref : 'https://'.$ref);
-            $project = (clone $query)->where('domain', $domain)->latest('id')->first();
-        }
-        if (! $project) {
-            throw new ToolError("No project \"{$ref}\" in your workspaces. Use list_projects.");
-        }
-
-        return $project;
-    }
-
     private function crawl(Project $project, array $args): ?Crawl
     {
         if (isset($args['crawl_id'])) {
@@ -716,26 +687,5 @@ class SeoTools
     private function issueRow(array $group): array
     {
         return $group + ['title' => config('issue_guides.'.$group['code'].'.title')];
-    }
-
-    private function oneOf(array $args, string $key, array $allowed): ?string
-    {
-        if (! isset($args[$key]) || $args[$key] === '') {
-            return null;
-        }
-        if (! in_array($args[$key], $allowed, true)) {
-            throw new ToolError("{$key} must be one of: ".implode(', ', $allowed));
-        }
-
-        return $args[$key];
-    }
-
-    private function intArg(array $args, string $key, int $default, int $min, int $max): int
-    {
-        if (! isset($args[$key])) {
-            return $default;
-        }
-
-        return max($min, min($max, (int) $args[$key]));
     }
 }
