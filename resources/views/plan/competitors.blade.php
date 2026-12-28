@@ -41,7 +41,9 @@
     <div class="alert info" role="status">{{ $data['needs'] }}</div>
 @endif
 @if (! empty($data['notice']))
-    <div class="alert warn" role="status">{{ $data['notice'] }}</div>
+    <div class="alert warn" role="status">{{ $data['notice'] }}
+        @if (! empty($data['generated_at']))<div class="xs" style="margin-top:4px;opacity:.85">From the run on {{ \Illuminate\Support\Carbon::parse($data['generated_at'])->format('j M Y, H:i') }}. Press Refresh data to run it again.</div>@endif
+    </div>
 @endif
 
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
