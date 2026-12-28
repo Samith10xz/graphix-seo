@@ -69,13 +69,14 @@ class PlanController extends Controller
             ->orderByDesc('checked_on')->get(['keyword_id', 'top_results'])->unique('keyword_id')->keyBy('keyword_id');
 
         $all = $keywords->map(function ($k) use ($top, $PT) {
-            $google = $PT::dominant($top->get($k->id)?->top_results ?? []);
+            $google = $PT::dominant($top->get($k->id)?->top_results ?? [], $k->intent === 'navigational');
             $url = $k->ranking_url ?: $k->target_url;
             $mine = $PT::classify($url);
             $check = match (true) {
+                $k->ranking_url && $k->position !== null && $k->position <= 10 => 'match', // Google already accepts the page
                 $google['type'] === null => 'waiting',
                 $url === null => 'no_page',
-                $mine === $google['type'] => 'match',
+                $PT::fits($mine, $google['type']) => 'match',
                 default => 'mismatch',
             };
 

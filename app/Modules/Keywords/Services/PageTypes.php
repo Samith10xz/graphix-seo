@@ -19,6 +19,14 @@ class PageTypes
         'home' => 'the home page (a brand search)', 'forum' => 'a guide that answers the question', 'video' => 'a video plus a guide',
     ];
 
+    /** Whether the site's own page is the kind Google ranks: a home page passes for a category. */
+    public static function fits(?string $mine, ?string $google): bool
+    {
+        $norm = fn ($t) => $t === 'home' ? 'category' : $t;
+
+        return $mine !== null && $norm($mine) === $norm($google);
+    }
+
     public static function classify(?string $url): ?string
     {
         if (! $url) {
@@ -41,14 +49,18 @@ class PageTypes
     /**
      * The kind of page Google ranks most for a keyword.
      *
+     * A shop's home page works as its main category, so for anything but a brand search home pages
+     * count as shop categories ("organic clothing for infants" → small shops' home pages).
+     *
      * @param  list<array{url:string}>  $top
      * @return array{type:?string, share:int, total:int, counts:array<string,int>}
      */
-    public static function dominant(array $top): array
+    public static function dominant(array $top, bool $brandSearch = false): array
     {
         $counts = [];
         foreach (array_slice($top, 0, 10) as $r) {
             if ($t = self::classify($r['url'] ?? null)) {
+                $t = $t === 'home' && ! $brandSearch ? 'category' : $t;
                 $counts[$t] = ($counts[$t] ?? 0) + 1;
             }
         }
