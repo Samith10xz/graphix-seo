@@ -80,6 +80,7 @@ return array(
     'App\\Modules\\Keywords\\Services\\KeywordSitemap' => $baseDir . '/app/Modules/Keywords/Services/KeywordSitemap.php',
     'App\\Modules\\Keywords\\Services\\KeywordUsageAnalyzer' => $baseDir . '/app/Modules/Keywords/Services/KeywordUsageAnalyzer.php',
     'App\\Modules\\Keywords\\Services\\PageTypes' => $baseDir . '/app/Modules/Keywords/Services/PageTypes.php',
+    'App\\Modules\\Keywords\\Services\\SitemapCheck' => $baseDir . '/app/Modules/Keywords/Services/SitemapCheck.php',
     'App\\Modules\\Mcp\\Http\\AuthenticateMcp' => $baseDir . '/app/Modules/Mcp/Http/AuthenticateMcp.php',
     'App\\Modules\\Mcp\\Http\\McpController' => $baseDir . '/app/Modules/Mcp/Http/McpController.php',
     'App\\Modules\\Mcp\\Http\\OAuthController' => $baseDir . '/app/Modules/Mcp/Http/OAuthController.php',

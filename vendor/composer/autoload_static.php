@@ -554,6 +554,7 @@ class ComposerStaticInit9915a41d980dd835346fc49a309026ac
         'App\\Modules\\Keywords\\Services\\KeywordSitemap' => __DIR__ . '/../..' . '/app/Modules/Keywords/Services/KeywordSitemap.php',
         'App\\Modules\\Keywords\\Services\\KeywordUsageAnalyzer' => __DIR__ . '/../..' . '/app/Modules/Keywords/Services/KeywordUsageAnalyzer.php',
         'App\\Modules\\Keywords\\Services\\PageTypes' => __DIR__ . '/../..' . '/app/Modules/Keywords/Services/PageTypes.php',
+        'App\\Modules\\Keywords\\Services\\SitemapCheck' => __DIR__ . '/../..' . '/app/Modules/Keywords/Services/SitemapCheck.php',
         'App\\Modules\\Mcp\\Http\\AuthenticateMcp' => __DIR__ . '/../..' . '/app/Modules/Mcp/Http/AuthenticateMcp.php',
         'App\\Modules\\Mcp\\Http\\McpController' => __DIR__ . '/../..' . '/app/Modules/Mcp/Http/McpController.php',
         'App\\Modules\\Mcp\\Http\\OAuthController' => __DIR__ . '/../..' . '/app/Modules/Mcp/Http/OAuthController.php',
