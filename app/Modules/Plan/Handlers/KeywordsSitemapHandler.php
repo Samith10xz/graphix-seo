@@ -10,6 +10,7 @@ use App\Modules\Plan\Models\ProjectStep;
 /**
  * Step 5: the keywords sitemap, one page per Step 4 cluster. Nothing has to be generated or refreshed:
  * the pages are read from the clusters, and only the team's changes are stored in data.choices.
+ * data.checks holds what SitemapCheck found on the live pages, by path.
  * Approving keeps the sitemap as it stands and gives keywords without a target page the one chosen here.
  */
 class KeywordsSitemapHandler implements PlanStepHandler
@@ -32,25 +33,44 @@ class KeywordsSitemapHandler implements PlanStepHandler
         return $step->isApproved() ? $all : array_filter($all, fn ($c) => empty($c['auto']));
     }
 
+    /**
+     * What SitemapCheck found on the live pages, by path. A newer crawl has seen the whole site since,
+     * so older results no longer count.
+     *
+     * @return array<string, array<string,mixed>>
+     */
+    public static function checks(ProjectStep $step): array
+    {
+        $crawled = $step->project->crawls()->where('status', 'done')->latest('id')->first()?->finished_at;
+
+        return array_filter((array) ($step->data['checks'] ?? []), fn ($c) => ! $crawled || $crawled->lt($c['at']));
+    }
+
     public function validate(ProjectStep $step): array
     {
         $sitemap = app(KeywordSitemap::class);
-        $pages = $sitemap->sitePages($step->project);
+        $checks = self::checks($step);
+        $pages = $sitemap->sitePages($step->project, $checks);
         $used = collect($sitemap->rows($step->project, self::choices($step), $pages))->where('action', '!=', 'skip');
 
         if ($used->isEmpty()) {
             return ['The sitemap has no pages yet. Group keywords in Step 4, or bring some clusters back from Left out.'];
         }
-        $gone = $pages->isEmpty() ? null : $used->first(fn ($r) => $r['action'] !== 'build' && ! $r['exists']);
+        $gone = $pages->isEmpty() ? collect() : $used->filter(function ($r) use ($checks) {
+            $check = $checks[$r['path']] ?? null;
 
-        return $gone ? ["“{$gone['cluster']}” points to {$gone['path']}, which the latest crawl did not find. Pick another page or set it to Build."] : [];
+            return $r['action'] !== 'build' && ($check && $check['state'] !== 'unknown' ? ! $check['live'] : ! $r['exists']);
+        });
+
+        return $gone->unique('path')->map(fn ($r) => "“{$r['cluster']}” points to {$r['path']}, which is not live on the site, or is hidden from Google. Fix the page, pick another one, or set it to Build.")->values()->all();
     }
 
     public function approved(ProjectStep $step): void
     {
         $project = $step->project;
         $own = array_filter((array) ($step->data['choices'] ?? []), fn ($c) => empty($c['auto']));
-        $rows = app(KeywordSitemap::class)->rows($project, $own);
+        $sitemap = app(KeywordSitemap::class);
+        $rows = $sitemap->rows($project, $own, $sitemap->sitePages($project, self::checks($step)));
 
         $choices = [];
         foreach ($rows as $r) {

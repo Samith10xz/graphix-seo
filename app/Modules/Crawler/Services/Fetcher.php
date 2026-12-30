@@ -42,7 +42,7 @@ class Fetcher
 
     private function delay(): int
     {
-        return $this->delayMs ?? $this->delay();
+        return $this->delayMs ?? (int) config('crawler.delay_ms', 300);
     }
 
     /** Statuses worth retrying after a pause: rate limits and "try again later". */
@@ -83,12 +83,12 @@ class Fetcher
 
     /**
      * Fetch many URLs in parallel. A URL answered with 429/503 is retried after a pause
-     * (Retry-After when the server sends one, capped), up to CRAWL_RETRIES times.
+     * (Retry-After when the server sends one, capped), up to CRAWL_RETRIES times, or $retries when given.
      *
      * @param  list<string>  $urls
      * @return array<string, array{status:int, final_url:string, redirect_status:?int, headers:array, body:string, ms:int, error:?string}>
      */
-    public function many(array $urls): array
+    public function many(array $urls, ?int $retries = null): array
     {
         $started = microtime(true);
         // Retries must fit inside the queued job's time limit (CrawlChunk::$timeout = 240 s).
@@ -104,7 +104,7 @@ class Fetcher
             }
         }
 
-        $retries = (int) config('crawler.retries', 2);
+        $retries ??= (int) config('crawler.retries', 2);
         for ($attempt = 1; $attempt <= $retries; $attempt++) {
             $again = array_keys(array_filter($results, fn ($r) => in_array($r['status'], self::RETRY_STATUSES, true)));
             if (! $again) {

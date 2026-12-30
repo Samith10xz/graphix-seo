@@ -46,6 +46,7 @@ class KeywordSitemap
             $action = $choice['action'] ?? $s['action'];
             $path = $choice['path'] ?? $s['path'];
             $page = $pages->get($path);
+            $action = $action === 'build' && $page ? 'improve' : $action; // written since: the page is there now
 
             return [
                 'cluster' => (string) $name, 'action' => $action, 'path' => $path,
@@ -61,24 +62,42 @@ class KeywordSitemap
         })->sortByDesc('volume')->values()->all();
     }
 
-    /** Live, indexable pages of the latest finished crawl: path => title, words, type. */
-    public function sitePages(Project $project): Collection
+    /**
+     * Live, indexable pages of the latest finished crawl: path => title, words, type, plus the ones
+     * SitemapCheck found live since then.
+     *
+     * @param  array<string, array<string,mixed>>  $checks  SitemapCheck results by path
+     */
+    public function sitePages(Project $project, array $checks = []): Collection
     {
         $crawl = $project->crawls()->where('status', 'done')->latest('id')->first();
         if (! $crawl) {
             return collect();
         }
 
-        return $crawl->pages()->where('status_code', 200)->where('indexable', true)
+        $pages = $crawl->pages()->where('status_code', 200)->where('indexable', true)
             ->orderByDesc('inlinks')->get(['url', 'canonical', 'title', 'h1', 'inlinks'])
             ->reject(fn ($p) => parse_url($p->url, PHP_URL_QUERY) // filters, page 2, variants
                 || ($p->canonical && self::path($p->canonical) !== self::path($p->url))
                 || preg_match('~/(cart|account|search|login|checkout|policies|tagged|tag|author)(/|$)~', self::path($p->url)))
             ->mapWithKeys(fn ($p) => [self::path($p->url) => [
-                'title' => $p->title ?: self::path($p->url), 'type' => $this->typeOf(self::path($p->url)), 'inlinks' => (int) $p->inlinks,
-                'main' => self::words(implode(' ', (array) $p->h1).' '.str_replace(['/', '-', '_'], ' ', basename(self::path($p->url)))),
-                'words' => self::words(implode(' ', (array) $p->h1).' '.$p->title.' '.str_replace(['/', '-', '_'], ' ', basename(self::path($p->url)))),
+                ...$this->describePage(self::path($p->url), (string) $p->title, implode(' ', (array) $p->h1)), 'inlinks' => (int) $p->inlinks,
             ]]);
+
+        foreach ($checks as $path => $check) {
+            if ($check['live'] && ! $pages->has($path)) {
+                $pages->put($path, $this->describePage($path, (string) $check['title'], (string) $check['h1']) + ['inlinks' => 0]);
+            }
+        }
+
+        return $pages;
+    }
+
+    private function describePage(string $path, string $title, string $h1): array
+    {
+        $name = str_replace(['/', '-', '_'], ' ', basename($path));
+
+        return ['title' => $title ?: $path, 'type' => $this->typeOf($path), 'main' => self::words("{$h1} {$name}"), 'words' => self::words("{$h1} {$title} {$name}")];
     }
 
     /** @return array{action:string, path:string, reason:string} */

@@ -36,7 +36,8 @@
         <div class="alert warn">There is no finished crawl yet, so every page looks new. Press Re-crawl and this sitemap will find your existing pages.</div>
     @endif
 
-    <div id="sm" class="sm" data-open="{{ $open ? 1 : 0 }}" data-url="{{ route('sitemap.update', $project) }}" data-domain="{{ $project->domain }}">
+    <div id="sm" class="sm" data-open="{{ $open ? 1 : 0 }}" data-url="{{ route('sitemap.update', $project) }}" data-check="{{ $canManage ? route('sitemap.check', $project) : '' }}" data-domain="{{ $project->domain }}">
+        <section class="card sm-check" id="sm-check" aria-labelledby="sm-check-t"></section>
         <div class="sm-tiles" role="group" aria-label="Show pages by action"></div>
         <div class="sm-bar">
             <div class="sm-seg" role="group" aria-label="View">
@@ -60,7 +61,7 @@
     <aside class="sm-panel" id="sm-panel" role="dialog" aria-modal="true" aria-labelledby="sm-title" hidden></aside>
     <div class="sm-toast" id="sm-toast" role="status" hidden></div>
     <datalist id="sm-pages"></datalist>
-    <script type="application/json" id="sm-data">{!! \Illuminate\Support\Js::encode(['rows' => $rows, 'pages' => $pages, 'actions' => KeywordSitemap::ACTIONS, 'types' => KeywordSitemap::TYPES]) !!}</script>
+    <script type="application/json" id="sm-data">{!! \Illuminate\Support\Js::encode(['rows' => $rows, 'pages' => $pages, 'checks' => (object) $checks, 'problems' => $problems, 'batch' => \App\Modules\Keywords\Services\SitemapCheck::BATCH, 'approved' => $step->isApproved(), 'actions' => KeywordSitemap::ACTIONS, 'types' => KeywordSitemap::TYPES]) !!}</script>
 @endif
 
 <section class="card">

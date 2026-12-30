@@ -4,6 +4,7 @@ namespace App\Modules\Plan\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Keywords\Services\KeywordSitemap;
+use App\Modules\Keywords\Services\SitemapCheck;
 use App\Modules\Plan\Handlers\KeywordsSitemapHandler;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Projects\Http\ProjectController;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Plan step 5 actions: change what happens to a cluster's page, or go back to the suggestions. */
+/** Plan step 5 actions: change what happens to a cluster's page, check the live pages, or go back to the suggestions. */
 class KeywordsSitemapController extends Controller
 {
     /** Several clusters at once, so a merge, a split and their undo are each one request. Returns the rows as they are now. */
@@ -29,11 +30,11 @@ class KeywordsSitemapController extends Controller
             'changes.*.action' => ['required_without:changes.*.reset', Rule::in(array_keys(KeywordSitemap::ACTIONS))],
             'changes.*.path' => ['required_without:changes.*.reset', 'string', 'max:500'],
         ]);
-        $pages = $sitemap->sitePages($project);
         $clusters = $project->keywords()->targeting()->whereNotNull('cluster')->distinct()->pluck('cluster')->flip();
 
-        $choices = DB::transaction(function () use ($in, $project, $pages, $clusters) {
+        $step = DB::transaction(function () use ($in, $project, $sitemap, $clusters) {
             $step = $this->openStep($project);
+            $pages = $sitemap->sitePages($project, KeywordsSitemapHandler::checks($step));
             $choices = (array) ($step->data['choices'] ?? []);
             foreach ($in['changes'] as $c) {
                 if (! $clusters->has($c['cluster'])) {
@@ -53,10 +54,50 @@ class KeywordsSitemapController extends Controller
             }
             $step->update(['data' => array_merge($step->data ?? [], ['choices' => $choices])]);
 
-            return KeywordsSitemapHandler::choices($step);
+            return $step;
         });
 
-        return response()->json(['rows' => $sitemap->rows($project, $choices, $pages)]);
+        return $this->state($project, $step, $sitemap);
+    }
+
+    /**
+     * Open some of the sitemap's pages on the live site and keep what was found. The screen sends the
+     * pages a few at a time. Works on an approved sitemap too: it records facts, not choices.
+     */
+    public function check(Request $request, Project $project, KeywordSitemap $sitemap, SitemapCheck $check): JsonResponse
+    {
+        $this->authorizeManager($request, $project);
+        $in = $request->validate([
+            'paths' => ['required', 'array', 'min:1', 'max:'.SitemapCheck::BATCH],
+            'paths.*' => ['required', 'string', 'max:500'],
+        ]);
+        $step = $project->steps()->where('key', 'keywords_sitemap')->firstOrFail();
+        abort_if($step->status === ProjectStep::LOCKED, 422, 'This step is locked.');
+
+        $found = $check->run($project, $this->rows($project, $step, $sitemap), $in['paths']);
+        $step = DB::transaction(function () use ($step, $found) {
+            $step = ProjectStep::whereKey($step->id)->lockForUpdate()->firstOrFail(); // someone may have edited meanwhile
+            $checks = array_merge(KeywordsSitemapHandler::checks($step), $found); // results from before the last crawl drop out
+            $step->update(['data' => array_merge($step->data ?? [], ['checks' => $checks])]);
+
+            return $step;
+        });
+
+        return $this->state($project, $step, $sitemap);
+    }
+
+    private function state(Project $project, ProjectStep $step, KeywordSitemap $sitemap): JsonResponse
+    {
+        return response()->json([
+            'rows' => $this->rows($project, $step, $sitemap),
+            'checks' => (object) KeywordsSitemapHandler::checks($step),
+            'problems' => app(KeywordsSitemapHandler::class)->validate($step),
+        ]);
+    }
+
+    private function rows(Project $project, ProjectStep $step, KeywordSitemap $sitemap): array
+    {
+        return $sitemap->rows($project, KeywordsSitemapHandler::choices($step), $sitemap->sitePages($project, KeywordsSitemapHandler::checks($step)));
     }
 
     public function reset(Request $request, Project $project): RedirectResponse
