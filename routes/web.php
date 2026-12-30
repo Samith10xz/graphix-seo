@@ -64,6 +64,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/plan/keyword_clustering/run', [\App\Modules\Plan\Http\KeywordClusteringController::class, 'run'])->middleware('throttle:10,1')->name('clusters.run');
     Route::post('/projects/{project}/plan/keyword_clustering/rename', [\App\Modules\Plan\Http\KeywordClusteringController::class, 'rename'])->name('clusters.rename');
     Route::post('/projects/{project}/plan/keyword_clustering/move', [\App\Modules\Plan\Http\KeywordClusteringController::class, 'move'])->name('clusters.move');
+    Route::post('/projects/{project}/plan/keywords_sitemap/update', [\App\Modules\Plan\Http\KeywordsSitemapController::class, 'update'])->name('sitemap.update');
+    Route::post('/projects/{project}/plan/keywords_sitemap/reset', [\App\Modules\Plan\Http\KeywordsSitemapController::class, 'reset'])->name('sitemap.reset');
     Route::post('/projects/{project}/plan/keyword_research/choose', [KeywordResearchController::class, 'choose'])->name('research.choose');
     Route::post('/projects/{project}/plan/{key}/approve', [PlanController::class, 'approve'])->name('plan.approve');
     Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');

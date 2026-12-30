@@ -4,6 +4,7 @@ namespace App\Modules\Plan\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Competitors\Jobs\DiscoverCompetitors;
+use App\Modules\Plan\Handlers\KeywordsSitemapHandler;
 use App\Modules\Plan\Http\IntentAnalysisController;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Plan\Services\PlanService;
@@ -55,6 +56,10 @@ class PlanController extends Controller
 
         if ($step->key === 'keyword_clustering') {
             return view('plan.keyword_clustering', $data + $this->clusterView($request, $project));
+        }
+
+        if ($step->key === 'keywords_sitemap') {
+            return view('plan.keywords_sitemap', $data + $this->sitemapView($project, $step));
         }
 
         if ($step->key === 'intent_analysis') {
@@ -146,6 +151,21 @@ class PlanController extends Controller
                 'keywords' => $keywords->count(), 'ungrouped' => $keywords->whereNull('cluster')->count(),
             ],
             'search' => $q, 'size' => $size,
+        ];
+    }
+
+    /** Step 5: one page per Step 4 cluster, read from the clusters as they are now. */
+    private function sitemapView(Project $project, ProjectStep $step): array
+    {
+        if ($step->status === ProjectStep::LOCKED) {
+            return ['rows' => [], 'pages' => collect()];
+        }
+        $sitemap = app(\App\Modules\Keywords\Services\KeywordSitemap::class);
+        $pages = $sitemap->sitePages($project);
+
+        return [
+            'rows' => $sitemap->rows($project, KeywordsSitemapHandler::choices($step), $pages),
+            'pages' => $pages->map(fn ($p, $path) => ['path' => $path, 'title' => $p['title']])->sortKeys()->values(),
         ];
     }
 
