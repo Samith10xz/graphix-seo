@@ -74,3 +74,12 @@ cost per client is visible.
 2. Write the handler implementing `App\Contracts\PlanStepHandler` (`generate()` fills the step's
    data; `validate()` checks it before approval).
 3. Existing projects get it via `php artisan plan:sync` (added disabled, so clients opt in).
+
+### Step 5: the keywords sitemap
+
+`KeywordSitemap::rows()` works the sitemap out from the Step 4 clusters and the latest finished crawl every
+time it is read, so there is nothing to refresh. Only the team's changes are stored, in the step's
+`data.choices` (cluster name => action and path). Approving stores every row there, the untouched ones marked
+`auto`, so later crawls cannot change an approved sitemap; reopening drops the `auto` ones again. Later steps
+should read `rows()` with `KeywordsSitemapHandler::choices($step)` and skip rows whose action is `skip`.
+The screen is `resources/views/plan/keywords_sitemap.blade.php` with `public/js/sitemap.js` (no build step).
