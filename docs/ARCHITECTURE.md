@@ -83,3 +83,9 @@ time it is read, so there is nothing to refresh. Only the team's changes are sto
 `auto`, so later crawls cannot change an approved sitemap; reopening drops the `auto` ones again. Later steps
 should read `rows()` with `KeywordsSitemapHandler::choices($step)` and skip rows whose action is `skip`.
 The screen is `resources/views/plan/keywords_sitemap.blade.php` with `public/js/sitemap.js` (no build step).
+
+**Check live pages** (`SitemapCheck`, `POST …/keywords_sitemap/check`): opens the planned pages on the real site, five per
+request (the screen sends the batches), and keeps the result by path in `data.checks`: `ok`, `fix`, `missing` or `unknown`.
+A page found live counts as existing at once, so there is no need to wait for a crawl. A newer finished crawl drops older
+results (`KeywordsSitemapHandler::checks()`). Approval is blocked only when an Improve or Keep page is not live or is hidden
+from Google; a weak title or text is shown as work to do. It also runs on an approved sitemap, where it changes no choices.

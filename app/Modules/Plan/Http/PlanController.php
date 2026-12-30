@@ -158,14 +158,16 @@ class PlanController extends Controller
     private function sitemapView(Project $project, ProjectStep $step): array
     {
         if ($step->status === ProjectStep::LOCKED) {
-            return ['rows' => [], 'pages' => collect()];
+            return ['rows' => [], 'pages' => collect(), 'checks' => [], 'problems' => []];
         }
         $sitemap = app(\App\Modules\Keywords\Services\KeywordSitemap::class);
-        $pages = $sitemap->sitePages($project);
+        $pages = $sitemap->sitePages($project, KeywordsSitemapHandler::checks($step));
 
         return [
             'rows' => $sitemap->rows($project, KeywordsSitemapHandler::choices($step), $pages),
             'pages' => $pages->map(fn ($p, $path) => ['path' => $path, 'title' => $p['title']])->sortKeys()->values(),
+            'checks' => KeywordsSitemapHandler::checks($step),
+            'problems' => app(KeywordsSitemapHandler::class)->validate($step),
         ];
     }
 
