@@ -49,8 +49,8 @@ class OnPageAuditHandler extends Worklist
             }
             $words = $anchors->get(Page::hashUrl($p['url']), collect())->pluck('anchor')->filter()->values()->all();
             $use = $this->usage->analyze($p['primary'], ['url' => $p['url'], 'title' => $p['page']?->title, 'meta_description' => $p['page']?->meta_description, 'h1' => $p['page']?->h1 ?? [],
-                'headings' => $p['page']?->headings ?? [], 'body_text' => $p['page']?->body_text, 'images' => $p['page']?->images ?? [], 'anchors' => $words])['checks'];
-            if ($seen['answered'] ?? false) {
+                'headings' => $p['page']?->headings ?? [], 'body_text' => $p['page']?->body_text, 'images' => $p['page']?->images ?? [], 'anchors' => $words], loose: true)['checks'];
+            if (($seen['answered'] ?? false) && ($seen['keyword'] ?? null) === $p['primary']) {
                 $use = array_merge($use, array_diff_key($seen['checks'], ['internal_anchor' => 1])); // links to it are only known from a crawl
             }
             $score = array_sum(array_intersect_key(KeywordUsageAnalyzer::WEIGHTS, array_filter($use)));

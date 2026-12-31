@@ -215,6 +215,6 @@
 
     $('wl-q').addEventListener('input', (e) => { state.q = e.target.value.trim().toLowerCase(); state.limit = 40; render(); });
     $('wl-list').addEventListener('focusout', () => setTimeout(() => { if (stale) render(); }, 150));
-    window.addEventListener('beforeunload', (e) => { if (state.saving) e.preventDefault(); });
+    window.addEventListener('beforeunload', (e) => { if (state.saving || state.run) e.preventDefault(); });
     render();
 })();

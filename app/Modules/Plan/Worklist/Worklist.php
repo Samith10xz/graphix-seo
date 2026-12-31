@@ -29,7 +29,7 @@ abstract class Worklist implements PlanStepHandler
     /** Rows one request may open on the live site or send to the AI. */
     public const LIVE_BATCH = 5;
 
-    public const AI_BATCH = 6;
+    public const AI_BATCH = 2;
 
     /**
      * What the screen says and offers: intro, groups [key => label], open (editors always visible),

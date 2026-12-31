@@ -27,9 +27,10 @@ class KeywordUsageAnalyzer
     /**
      * @param  array{url:string, title?:?string, meta_description?:?string, h1?:list<string>, headings?:list<array{level:int,text:string}>,
      *               body_text?:?string, images?:list<array{alt?:?string}>, anchors?:list<string>}  $page
+     * @param  bool  $loose  also accept the keyword's words in another order or form (“Hats & Blankets for Babies” for “baby blanket”)
      * @return array{score:int, checks:array<string, mixed>}
      */
-    public function analyze(string $keyword, array $page): array
+    public function analyze(string $keyword, array $page, bool $loose = false): array
     {
         $kw = self::normalize($keyword);
         $kwWords = count(self::words($kw));
@@ -60,6 +61,14 @@ class KeywordUsageAnalyzer
             'internal_anchor' => self::anyContains($page['anchors'] ?? [], $kw),
         ];
 
+        if ($loose) {
+            $near = array_map(fn ($i) => implode(' ', array_slice($bodyWords, $i, $kwWords * 2 + 2)), range(0, min(99, max(0, count($bodyWords) - 1)), 2));
+            foreach (['title' => [$page['title'] ?? ''], 'h1' => $page['h1'] ?? [], 'meta' => [$page['meta_description'] ?? ''], 'subheading' => $subheadings, 'first_100_words' => $near,
+                'url' => [(string) parse_url($page['url'], PHP_URL_PATH)], 'image_alt' => array_column($page['images'] ?? [], 'alt'), 'internal_anchor' => $page['anchors'] ?? []] as $check => $texts) {
+                $checks[$check] = $checks[$check] || collect($texts)->contains(fn ($t) => self::mentions($t, $keyword));
+            }
+        }
+
         $score = 0;
         foreach (self::WEIGHTS as $check => $points) {
             if ($checks[$check]) {
@@ -72,6 +81,12 @@ class KeywordUsageAnalyzer
         $checks['title_position'] = self::position($page['title'] ?? '', $kw);
 
         return ['score' => $score, 'checks' => $checks];
+    }
+
+    /** True when the text holds every word that matters of the keyword, in any order or form. */
+    public static function mentions(?string $text, string $keyword): bool
+    {
+        return array_diff(KeywordSitemap::words($keyword), KeywordSitemap::words((string) $text)) === [];
     }
 
     public static function normalize(string $text): string

@@ -75,12 +75,15 @@ abstract class MetaTextHandler extends Worklist
             } elseif ($value === '') {
                 $checks[] = self::check(null, 'No good suggestion from the page itself. Write it with AI, or type your own.');
             }
+            if ($chosen && $value !== '' && $value !== $current && ! PlanPages::mentions($value, $p['primary'])) {
+                $checks[] = self::check(null, "Your new text does not mention “{$p['primary']}”. That is your choice.");
+            }
             if (($live[$path]['answered'] ?? true) === false) {
                 $checks[] = self::check(null, 'The site did not answer the last live check.');
             }
 
             return ['id' => $path, 'group' => $good ? 'same' : 'write', 'title' => $p['primary'], 'sub' => $path, 'path' => $p['exists'] ? $path : null, 'volume' => $p['volume'],
-                'status' => $done ? 'ok' : 'todo', 'checks' => $checks, 'exists' => $p['exists'], 'checked' => $live[$path]['at'] ?? null, 'fault' => $value === $current || $value === $suggested && $value === '' ? null : $this->fatal($value, $p['primary']),
+                'status' => $done ? 'ok' : 'todo', 'checks' => $checks, 'exists' => $p['exists'], 'checked' => $live[$path]['at'] ?? null, 'fault' => $value === $current || $value === $suggested && $value === '' ? null : $this->fatal($value, $chosen ? null : $p['primary']),
                 'fields' => [['key' => static::FIELD, 'label' => ucfirst(static::NOUN), 'type' => static::MAX > 100 ? 'text' : 'line', 'current' => $current, 'suggested' => $suggested, 'value' => $value,
                     'min' => static::MIN, 'max' => static::MAX, 'keyword' => $p['primary']]]];
         })->values()->all();
@@ -101,12 +104,12 @@ abstract class MetaTextHandler extends Worklist
     }
 
     /** Why a new text cannot be approved, or null. */
-    private function fatal(string $text, string $keyword): ?string
+    private function fatal(string $text, ?string $keyword): ?string
     {
         return match (true) {
             $text === '' => 'is empty',
             mb_strlen($text) > static::HARD_MAX => 'is '.mb_strlen($text).' characters (at most '.static::HARD_MAX.')',
-            ! PlanPages::mentions($text, $keyword) => "does not mention “{$keyword}”",
+            $keyword !== null && ! PlanPages::mentions($text, $keyword) => "does not mention “{$keyword}”",
             default => null,
         };
     }

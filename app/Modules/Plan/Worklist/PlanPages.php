@@ -5,6 +5,7 @@ namespace App\Modules\Plan\Worklist;
 use App\Modules\Crawler\Models\Page;
 use App\Modules\Keywords\Services\KeywordService;
 use App\Modules\Keywords\Services\KeywordSitemap;
+use App\Modules\Keywords\Services\KeywordUsageAnalyzer;
 use App\Modules\Plan\Handlers\KeywordsSitemapHandler;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Support\Collection;
@@ -22,11 +23,12 @@ class PlanPages
             return collect();
         }
         $rows = $this->sitemap->rows($project, KeywordsSitemapHandler::choices($step), $this->sitemap->sitePages($project, KeywordsSitemapHandler::checks($step)));
-        $primary = collect($project->steps()->where('key', 'keyword_mapping')->first()?->data['items'] ?? [])->map(fn ($i) => $i['values']['primary'] ?? null);
+        $mapping = $project->steps()->where('key', 'keyword_mapping')->first();
+        $primary = collect($mapping?->data['items'] ?? [])->reject(fn ($i) => ! empty($i['auto']) && ! $mapping->isApproved())->map(fn ($i) => $i['values']['primary'] ?? null);
 
         $pages = collect($rows)->where('action', '!=', 'skip')->groupBy('path')->map(function (Collection $clusters, $path) use ($project, $primary) {
             $keywords = $clusters->flatMap(fn ($c) => $c['keywords'])->sortByDesc(fn ($k) => $k['volume'] ?? -1)->values();
-            $head = $clusters->first()['keywords'][0]['keyword']; // the biggest cluster's biggest keyword
+            $head = self::head((string) $path, $keywords->pluck('keyword'), $clusters->first()['keywords'][0]['keyword']);
             $chosen = $primary->get($path);
 
             return [
@@ -44,9 +46,19 @@ class PlanPages
         return $pages->map(fn ($p) => ['page' => $crawled?->get(Page::hashUrl($p['url']))] + $p);
     }
 
+    /** The keyword the page is named after; else the biggest one its address covers; else the biggest cluster's biggest. */
+    private static function head(string $path, Collection $keywords, string $biggest): string
+    {
+        $name = KeywordSitemap::words(str_replace(['-', '_'], ' ', basename($path)));
+        $words = $keywords->mapWithKeys(fn ($k) => [$k => KeywordSitemap::words($k)])->filter();
+        $same = $words->filter(fn ($w) => count($w) === count($name) && array_diff($w, $name) === [])->keys()->first();
+
+        return (string) ($same ?? (array_diff(KeywordSitemap::words($biggest), $name) === [] ? $biggest : $words->filter(fn ($w) => count($w) > 1 && array_diff($w, $name) === [])->keys()->first() ?? $biggest));
+    }
+
     /** True when the text holds every word that matters of the keyword, in any order or form. */
     public static function mentions(?string $text, string $keyword): bool
     {
-        return array_diff(KeywordSitemap::words($keyword), KeywordSitemap::words((string) $text)) === [];
+        return KeywordUsageAnalyzer::mentions($text, $keyword);
     }
 }
