@@ -159,7 +159,7 @@ class PlanWorklistTest extends TestCase
         $this->assertSame('ok', $rows['/collections/blankets']['status']); // good as it is
         $this->assertSame('Baby Hats | Headwear | Shop Name', $rows['/collections/hats']['fields'][0]['value']);
 
-        $this->save('meta_titles', ['id' => '/collections/hats', 'values' => ['title' => 'Something else']])->assertOk()->assertJsonCount(1, 'problems');
+        $this->save('meta_titles', ['id' => '/collections/hats', 'values' => ['title' => str_repeat('Baby Hats ', 9)]])->assertOk()->assertJsonCount(1, 'problems');
         $this->post($this->url('meta_titles', 'approve'))->assertSessionHasErrors('approve');
         $this->save('meta_titles', ['id' => '/collections/hats', 'values' => ['title' => 'Baby Hats in Organic Cotton | Shop Name']])->assertOk()->assertJsonCount(0, 'problems');
 
@@ -169,6 +169,17 @@ class PlanWorklistTest extends TestCase
 
         $this->save('meta_titles', ['id' => '/collections/hats', 'reset' => true])->assertOk();
         $this->assertFalse($this->rows('meta_titles')['/collections/hats']['edited']);
+    }
+
+    public function test_the_main_keyword_is_the_one_the_page_is_named_after(): void
+    {
+        $this->keyword('baby presents', 5000, null, null, 'baby presents');
+        $this->keyword('baby girl presents', 50, null, null, 'baby presents');
+        $data = $this->step('keywords_sitemap')->data;
+        $data['choices']['baby presents'] = ['action' => 'build', 'path' => '/collections/baby-girl-presents'];
+        $this->step('keywords_sitemap')->update(['data' => $data]);
+        $this->open('keyword_mapping');
+        $this->assertSame('baby girl presents', $this->rows('keyword_mapping')['/collections/baby-girl-presents']['title']);
     }
 
     public function test_a_real_title_is_not_replaced_only_because_the_keyword_is_missing(): void
