@@ -66,6 +66,13 @@ class PlanController extends Controller
             return view('plan.intent_analysis', $data + $this->intentView($request, $project));
         }
 
+        if ($worklist = app(\App\Modules\Plan\Worklist\WorklistService::class)->handler($step)) {
+            $locked = $step->status === ProjectStep::LOCKED;
+
+            return view('plan.worklist', $data + ['screen' => $worklist->screen($project), 'rows' => $locked ? [] : $worklist->rows($step),
+                'problems' => $locked || $step->isApproved() ? [] : $worklist->validate($step)]);
+        }
+
         return view('plan.step', $data);
     }
 

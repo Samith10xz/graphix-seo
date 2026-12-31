@@ -89,3 +89,10 @@ request (the screen sends the batches), and keeps the result by path in `data.ch
 A page found live counts as existing at once, so there is no need to wait for a crawl. A newer finished crawl drops older
 results (`KeywordsSitemapHandler::checks()`). Approval is blocked only when an Improve or Keep page is not live or is hidden
 from Google; a weak title or text is shown as work to do. It also runs on an approved sitemap, where it changes no choices.
+
+**Steps 6–13 are worklists** (`app/Modules/Plan/Worklist/Worklist.php`): a handler extends `Worklist` and returns rows from
+`build()`; the screen (`plan/worklist.blade.php`, `public/js/worklist.js`), saving, undo, AI writing and live checks are shared.
+`data.items` holds only what the team changed, `data.live` what the last live check saw; everything else is worked out again from
+the newest crawl until the step is approved, when the texts are pinned (`auto`). Order: Keyword Mapping, Meta Titles, Meta
+Descriptions, On-Page Audit, Content Brief, Internal Links, Technical Audit, Redirection. To add one: write the handler and set
+it in `config/seo_plan.php`.

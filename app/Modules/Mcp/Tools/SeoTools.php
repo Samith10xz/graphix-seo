@@ -572,7 +572,7 @@ class SeoTools
             'enabled' => $s->enabled,
             'status' => $s->status,
             'notes' => $s->notes,
-            'data' => $s->data,
+            'data' => isset($s->data['items']) || isset($s->data['live']) ? 'Read this step with get_plan_step.' : $s->data,
             'approved_at' => $s->approved_at?->toIso8601String(),
         ])->all()];
     }

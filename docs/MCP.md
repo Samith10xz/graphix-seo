@@ -25,6 +25,7 @@ claude.ai → Settings → Connectors → **Add custom connector** → name `Gra
 | `create_project` | Add a site and start its first crawl |
 | `list_keywords` / `add_keywords` / `set_keyword_target` / `remove_keyword` | Keyword tracking and placement fixes |
 | `get_plan` | SEO plan steps and their status |
+| `get_plan_step` / `update_plan_step` / `check_plan_step` | Read the rows of a worklist step (Keyword Mapping to Redirection), change them, or check them on the live site |
 | `approve_plan_step` / `reopen_plan_step` / `set_plan_notes` | Work through the SEO plan: approve the open step (unlocks the next), reopen one, save notes |
 | `refresh_competitor_analysis` | Run competitor discovery, home-page checks and the AI summary again |
 | `list_competitors` / `add_competitors` / `set_competitor_included` / `remove_competitor` | Manage the competitors the analysis uses |
