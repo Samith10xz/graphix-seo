@@ -114,6 +114,7 @@ abstract class Worklist implements PlanStepHandler
     public function approved(ProjectStep $step): void
     {
         $items = array_filter((array) ($step->data['items'] ?? []), fn ($i) => empty($i['auto']));
+        $step->update(['data' => array_merge($step->data ?? [], ['items' => $items])]); // what an earlier approval stored is worked out again
         $rows = $this->rows($step);
         foreach ($rows as $row) {
             if ($row['fields'] !== [] && ! isset($items[$row['id']]['values'])) {

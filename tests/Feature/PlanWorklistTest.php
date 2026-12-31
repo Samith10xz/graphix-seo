@@ -182,6 +182,20 @@ class PlanWorklistTest extends TestCase
         $this->assertSame('baby girl presents', $this->rows('keyword_mapping')['/collections/baby-girl-presents']['title']);
     }
 
+    public function test_approving_again_uses_the_suggestions_of_today(): void
+    {
+        $this->open('keyword_mapping');
+        $this->post($this->url('keyword_mapping', 'approve'));
+        $this->assertSame('baby hats', $this->rows('meta_titles')['/collections/hats']['title']);
+        $step = $this->step('keyword_mapping');
+        $data = $step->data;
+        $data['items']['/collections/hats']['values']['primary'] = 'sun hats for babies'; // an older rule chose this
+        $step->update(['data' => $data]);
+        $this->post($this->url('keyword_mapping', 'reopen'))->assertRedirect();
+        $this->post($this->url('keyword_mapping', 'approve'))->assertRedirect();
+        $this->assertSame('baby hats', $this->rows('meta_titles')['/collections/hats']['title']);
+    }
+
     public function test_a_real_title_is_not_replaced_only_because_the_keyword_is_missing(): void
     {
         $this->project->crawls()->latest('id')->first()->pages()->where('url', 'like', '%collections/hats')->update(['title' => 'Warm Headwear for Little Ones | Shop Name']);
