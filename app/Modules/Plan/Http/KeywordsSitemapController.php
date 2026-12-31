@@ -7,6 +7,7 @@ use App\Modules\Keywords\Services\KeywordSitemap;
 use App\Modules\Keywords\Services\SitemapCheck;
 use App\Modules\Plan\Handlers\KeywordsSitemapHandler;
 use App\Modules\Plan\Models\ProjectStep;
+use App\Modules\Plan\Support\SitePath;
 use App\Modules\Projects\Http\ProjectController;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Http\JsonResponse;
@@ -45,7 +46,7 @@ class KeywordsSitemapController extends Controller
 
                     continue;
                 }
-                $path = $this->cleanPath($project, $c['path']);
+                $path = SitePath::clean($project, $c['path']);
                 $action = $c['action'];
                 if ($action !== 'skip' && $pages->isNotEmpty()) { // a page that exists is not built, one that does not cannot be kept
                     $action = $pages->has($path) ? ($action === 'build' ? 'improve' : $action) : 'build';
@@ -109,22 +110,6 @@ class KeywordsSitemapController extends Controller
         });
 
         return redirect()->route('plan.show', [$project, 'keywords_sitemap'])->with('status', 'Every page is back to its suggestion.');
-    }
-
-    private function cleanPath(Project $project, string $input): string
-    {
-        $input = trim($input);
-        $host = parse_url($input, PHP_URL_HOST);
-        $bare = fn ($h) => preg_replace('/^www\./', '', mb_strtolower((string) $h));
-        if ($host && $bare($host) !== $bare($project->domain)) {
-            throw ValidationException::withMessages(['path' => "Use an address on {$project->domain}."]);
-        }
-        $path = KeywordSitemap::path($input);
-        if (preg_match('/[\s<>"\'\\\\]/', $path)) {
-            throw ValidationException::withMessages(['path' => 'Use letters, numbers and hyphens in the address, for example /collections/baby-blankets.']);
-        }
-
-        return $path;
     }
 
     private function authorizeManager(Request $request, Project $project): void

@@ -6,6 +6,28 @@ Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) princi
 
 ## [Unreleased][unreleased]
 
+## [2.13.1] - 2026-12-30
+
+### Fixed
+- Fixed front matter not being recognized after a UTF-8 byte order mark when `FrontMatterParser` is called directly, which left the YAML in `getContent()`; such a document is now read as it would be without the mark, as the Front Matter extension already did (#1300)
+- Fixed the Table of Contents extension adding no table of contents when `heading_permalink/insert` is `none` and `heading_permalink/apply_id_to_heading` is enabled; the headings have IDs to link to, so they're now listed. If you have these settings and this extension but don't want a table of contents, remove the extension (#1301)
+- Fixed the Attributes extension removing lines that look like attributes, such as `    {.foo}`, from indented code blocks and adding them to the block instead. Attributes indented by four or more spaces are now only recognized directly after a paragraph line (#1303)
+
+## [2.13.0] - 2026-12-30
+
+### Added
+- Added a new `EmojiExtension` that converts shortcodes like `:heart:` to emoji (#421)
+
+### Changed
+- Attributes written in the Markdown now always win over the default ones, such as `loading` in `![](hero.jpg){loading=eager}`; before, that depended on the order the Attributes and Default Attributes extensions were added in, and attributes placed before a block always lost. Classes are still combined. If you use default attributes to enforce something like `rel="nofollow"`, see the [upgrading guide](https://commonmark.thephpleague.com/2.x/upgrading/) (#1297)
+- The Default Attributes extension now keeps any attribute a node already has, even if a callback returns another value for it, and runs its `DocumentParsedEvent` listener at priority `-1` instead of `0` (#1297)
+- Extra spaces and tabs after the colon of a footnote definition are now ignored, as on GitHub, instead of indenting what follows. This can change a list or fenced code block that starts on that line: below `[^1]:   - one`, a `- two` indented by six spaces is now nested instead of being the next item. To get the next item, indent it by four spaces (#1298)
+
+### Fixed
+- Fixed links and images to an IPv6 host, such as `[foo](http://[::1]/)` or `<http://[::1]/>`, being broken because the brackets around the address were percent-encoded; such a host can now also be listed in `external_link/internal_hosts`, with its brackets (#1296)
+- Fixed the text of a footnote becoming a code block when five or more spaces, or two or more tabs, follow the colon, as in `[^1]:     text`; to start a note with indented code, put the code on the next line, indented by eight spaces (#1298)
+- Fixed `allow_unsafe_links` not blocking `data:` URLs whose type only starts with the name of a permitted image format, such as `data:image/png+xml,...`; the format must now be followed by `;` or `,` (#1299)
+
 ## [2.12.2] - 2026-12-29
 
 ### Fixed
@@ -1132,7 +1154,9 @@ No changes were introduced since the previous release.
     - Alternative 1: Use `CommonMarkConverter` or `GithubFlavoredMarkdownConverter` if you don't need to customize the environment
     - Alternative 2: Instantiate a new `Environment` and add the necessary extensions yourself
 
-[unreleased]: https://github.com/thephpleague/commonmark/compare/2.12.2...HEAD
+[unreleased]: https://github.com/thephpleague/commonmark/compare/2.13.1...HEAD
+[2.13.1]: https://github.com/thephpleague/commonmark/compare/2.13.0...2.13.1
+[2.13.0]: https://github.com/thephpleague/commonmark/compare/2.12.2...2.13.0
 [2.12.2]: https://github.com/thephpleague/commonmark/compare/2.12.1...2.12.2
 [2.12.1]: https://github.com/thephpleague/commonmark/compare/2.12.0...2.12.1
 [2.12.0]: https://github.com/thephpleague/commonmark/compare/2.11.5...2.12.0

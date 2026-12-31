@@ -149,7 +149,8 @@ class SmtpTransport extends AbstractTransport
                     try {
                         $this->executeCommand("RSET\r\n", [250]);
                     } catch (TransportExceptionInterface) {
-                        // ignore this exception as it probably means that the server error was final
+                        // The next message must start a new transaction on a clean connection.
+                        $this->stop();
                     }
                 } else {
                     // A 421 means the server is closing the channel, and any other
@@ -218,7 +219,7 @@ class SmtpTransport extends AbstractTransport
             }
 
             $envelope = $message->getEnvelope();
-            $recipients = array_map(static fn (Address $recipient) => $recipient->getEncodedAddress(), $envelope->getRecipients());
+            $recipients = \array_map(static fn (Address $recipient) => $recipient->getEncodedAddress(), $envelope->getRecipients());
             $this->doMailFromCommand($envelope->getSender()->getEncodedAddress(), $envelope->anyAddressHasUnicodeLocalpart());
             foreach ($recipients as $recipient) {
                 $this->doRcptToCommand($recipient);
@@ -230,9 +231,7 @@ class SmtpTransport extends AbstractTransport
                     $this->stream->write($chunk, false);
                 }
                 $this->stream->flush();
-            } catch (TransportExceptionInterface $e) {
-                throw $e;
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $this->stream->terminate();
                 $this->started = false;
                 $this->getLogger()->debug(\sprintf('Email transport "%s" stopped', __CLASS__));
@@ -369,8 +368,11 @@ class SmtpTransport extends AbstractTransport
         $response = '';
         do {
             $line = $this->stream->readLine();
+            if ('' === $line && '' !== $response) {
+                throw new TransportException('Incomplete multiline SMTP response.');
+            }
             $response .= $line;
-        } while ($line && isset($line[3]) && ' ' !== $line[3]);
+        } while ($line && isset($line[3]) && '' !== trim($line[3]));
 
         return $response;
     }
@@ -418,7 +420,7 @@ class SmtpTransport extends AbstractTransport
         }
 
         ++$this->restartCounter;
-        if ($this->restartCounter < $this->restartThreshold) {
+        if (0 >= $this->restartThreshold || $this->restartCounter < $this->restartThreshold) {
             return;
         }
 
@@ -428,7 +430,6 @@ class SmtpTransport extends AbstractTransport
 
             sleep($sleep);
         }
-        $this->start();
         $this->restartCounter = 0;
     }
 

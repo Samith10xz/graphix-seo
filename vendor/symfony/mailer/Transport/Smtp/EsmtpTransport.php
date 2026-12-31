@@ -237,14 +237,14 @@ class EsmtpTransport extends SmtpTransport
 
     private function handleAuth(array $modes): void
     {
-        if (!$this->username) {
+        if ('' === $this->username) {
             return;
         }
 
         $code = null;
         $authNames = [];
         $errors = [];
-        $modes = array_map('strtolower', $modes);
+        $modes = \array_map('strtolower', $modes);
         foreach ($this->authenticators as $authenticator) {
             if (!\in_array(strtolower($authenticator->getAuthKeyword()), $modes, true)) {
                 continue;

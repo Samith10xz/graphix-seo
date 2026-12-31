@@ -42,7 +42,7 @@ abstract class AbstractHeader implements HeaderInterface
     public function __construct(string $name)
     {
         if (!preg_match('/^[\x21-\x7E]++$/D', $name)) {
-            throw new RfcComplianceException(sprintf('The header name "%s" contains characters that are not allowed in a header name.', $name));
+            throw new RfcComplianceException(\sprintf('The header name "%s" contains characters that are not allowed in a header name.', $name));
         }
 
         $this->name = $name;
@@ -104,8 +104,8 @@ abstract class AbstractHeader implements HeaderInterface
         // Treat token as exactly what was given
         $phraseStr = $string;
 
-        // If it's not valid
-        if (!preg_match(self::PHRASE_REGEX, $phraseStr)) {
+        // If it's not valid, or has many parentheses (without its JIT, PCRE can exhaust the stack on nested comments)
+        if (100 < substr_count($phraseStr, '(') || !preg_match(self::PHRASE_REGEX, $phraseStr)) {
             // .. but it is just ascii text, try escaping some characters
             // and make it a quoted-string
             if (preg_match('/^[\x00-\x08\x0B\x0C\x0E-\x7F]*$/D', $phraseStr)) {
@@ -123,7 +123,9 @@ abstract class AbstractHeader implements HeaderInterface
                 }
                 $phraseStr = $this->encodeWords($header, $string, $usedLength);
             }
-        } elseif (str_contains($phraseStr, '(')) {
+        } elseif (str_contains($phraseStr, '(') || (str_contains($phraseStr, '"') && !preg_match('/^"[^"]*+"$/D', $phraseStr))) {
+            // comments and the quotes around a quoted-string are not displayed, so the name is escaped;
+            // without parentheses, a name that is one quoted-string is kept, as it can have been quoted on purpose
             foreach (['\\', '"'] as $char) {
                 $phraseStr = str_replace($char, '\\'.$char, $phraseStr);
             }
@@ -297,7 +299,7 @@ abstract class AbstractHeader implements HeaderInterface
         foreach ($tokens as $i => $token) {
             // Line longer than specified maximum or token was just a new line
             if (("\r\n" === $token)
-                || ($i > 0 && \strlen($currentLine.$token) > $this->lineLength)
+                || ($i > 0 && \strlen($currentLine) + \strlen($token) > $this->lineLength)
                 && '' !== $currentLine) {
                 $headerLines[] = '';
                 $currentLine = &$headerLines[$lineCount++];
