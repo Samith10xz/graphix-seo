@@ -38,7 +38,7 @@ class LivePages
             }
             $page = $this->analyzer->analyze($p['url'], 200, $r['headers'], $r['body'], $r['ms']);
             $usage = $this->usage->analyze($p['keyword'], ['url' => $p['url'], 'title' => $page['title'], 'meta_description' => $page['description'],
-                'h1' => $page['h1'], 'headings' => $page['headings'], 'body_text' => $page['body_text'], 'images' => $page['images']]);
+                'h1' => $page['h1'], 'headings' => $page['headings'], 'body_text' => $page['body_text'], 'images' => $page['images']], loose: true);
 
             return $facts + ['keyword' => $p['keyword'], 'title' => mb_substr((string) $page['title'], 0, 300), 'description' => mb_substr((string) $page['description'], 0, 500),
                 'h1' => array_slice($page['h1'], 0, 3), 'no_alt' => count($page['images_missing_alt']), 'schema' => array_slice($page['schema_types'], 0, 10),
