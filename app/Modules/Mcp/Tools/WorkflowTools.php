@@ -10,13 +10,16 @@ use App\Modules\Keywords\Services\KeywordService;
 use App\Modules\Mcp\Tools\Concerns\ToolHelpers;
 use App\Modules\Plan\Models\ProjectStep;
 use App\Modules\Plan\Services\PlanService;
+use App\Modules\Plan\Worklist\WorklistService;
 use App\Modules\Projects\Models\Project;
 use App\Modules\SearchConsole\Jobs\SyncSearchConsole;
 use App\Modules\SearchConsole\Models\GoogleConnection;
 use App\Modules\SearchConsole\Models\GscQuery;
 use App\Modules\SearchConsole\Services\SearchConsoleClient;
 use App\Modules\SearchConsole\Services\SearchConsoleReport;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Connector tools for the rest of the app: SEO plan actions, competitors and Google Search
@@ -32,6 +35,7 @@ class WorkflowTools
         private CompetitorService $competitors,
         private SearchConsoleReport $gscReport,
         private KeywordService $keywords,
+        private WorklistService $worklists,
     ) {}
 
     public function definitions(): array
@@ -56,6 +60,22 @@ class WorkflowTools
                 'Replace the notes on a plan step that is not locked (up to 20,000 characters; empty clears them). Owners and managers only.',
                 ['project' => $project, 'step' => $step, 'notes' => ['type' => ['string', 'null'], 'description' => 'The full notes text; null or "" clears them']],
                 ['project', 'step', 'notes'], $write),
+
+            $this->tool('get_plan_step', 'Get plan step rows',
+                'The work list of one plan step (keyword_mapping, meta_titles, meta_descriptions, onpage_audit, content_brief, internal_links, technical_audit, redirection): each row with its id, status (todo, done, ok, skip), what is wrong, and its fields with the current text, the suggestion and the value now. Also says what stops approval.',
+                ['project' => $project, 'step' => $step, 'status' => ['type' => 'string', 'enum' => ['todo', 'done', 'ok', 'skip'], 'description' => 'Only rows with this status'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'description' => 'Rows to return (default 50)'], 'offset' => ['type' => 'integer', 'minimum' => 0]],
+                ['project', 'step'], $read),
+
+            $this->tool('update_plan_step', 'Update plan step rows',
+                'Save texts or decisions on rows of an open plan step: values by field key (e.g. {"title":"…"}), and/or status done, skip (not needed) or todo. Use the row ids from get_plan_step. Changes the plan only, never the website. Owners and managers only.',
+                ['project' => $project, 'step' => $step, 'changes' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 200, 'items' => ['type' => 'object', 'required' => ['id'], 'properties' => [
+                    'id' => ['type' => 'string'], 'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']], 'status' => ['type' => 'string', 'enum' => ['todo', 'done', 'skip']], 'reset' => ['type' => 'boolean', 'description' => 'Back to the suggestion']]]]],
+                ['project', 'step', 'changes'], $write),
+
+            $this->tool('check_plan_step', 'Check plan step on the live site',
+                'Open up to 5 rows of a plan step on the live website and record what is there now (title, description, on-page checks, links or redirects). Changes nothing on the website. Owners and managers only.',
+                ['project' => $project, 'step' => $step, 'ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'minItems' => 1, 'maxItems' => 5]], ['project', 'step', 'ids'], $write),
 
             $this->tool('refresh_competitor_analysis', 'Refresh competitor analysis',
                 'Run the Competitor Analysis step again: find competitors (unless discover is false), check their home pages and write the AI summary. Takes a minute or two; then call get_plan. Owners and managers only.',
@@ -109,6 +129,9 @@ class WorkflowTools
             'approve_plan_step' => $this->approveStep($user, $args),
             'reopen_plan_step' => $this->reopenStep($user, $args),
             'set_plan_notes' => $this->setNotes($user, $args),
+            'get_plan_step' => $this->stepRows($user, $args),
+            'update_plan_step' => $this->updateRows($user, $args),
+            'check_plan_step' => $this->checkRows($user, $args),
             'refresh_competitor_analysis' => $this->refreshCompetitors($user, $args),
             'list_competitors' => $this->listCompetitors($user, $args),
             'add_competitors' => $this->addCompetitors($user, $args),
@@ -165,6 +188,62 @@ class WorkflowTools
         return ['step' => $step->name, 'notes_length' => mb_strlen($notes), 'message' => $notes === '' ? 'Notes cleared.' : 'Notes saved.'];
     }
 
+    private function stepRows(User $user, array $args): array
+    {
+        $step = $this->worklist($this->step($this->project($user, $args), $args));
+        $handler = $this->worklists->handler($step);
+        $status = $this->oneOf($args, 'status', ['todo', 'done', 'ok', 'skip']);
+        $all = collect($step->status === ProjectStep::LOCKED ? [] : $handler->rows($step));
+        $rows = $all->when($status, fn ($c) => $c->where('status', $status))->values();
+        $offset = max(0, (int) ($args['offset'] ?? 0));
+
+        return ['step' => $step->key, 'name' => $step->name, 'status' => $step->status, 'counts' => $all->countBy('status')->all(), 'total' => $rows->count(),
+            'stops_approval' => $step->status === ProjectStep::LOCKED || $step->isApproved() ? [] : $handler->validate($step),
+            'rows' => $rows->slice($offset, $this->intArg($args, 'limit', 50, 1, 200))->map(fn ($r) => array_filter([
+                'id' => $r['id'], 'group' => $r['group'], 'title' => $r['title'], 'page' => $r['sub'], 'volume' => $r['volume'], 'status' => $r['status'], 'score' => $r['score'] ?? null,
+                'to_fix' => collect($r['checks'])->where('ok', false)->pluck('text')->all(), 'notes' => collect($r['checks'])->whereNull('ok')->pluck('text')->all(),
+                'fields' => array_map(fn ($f) => array_intersect_key($f, array_flip(['key', 'current', 'suggested', 'value', 'max', 'options'])), $r['fields']), 'info' => $r['info'],
+            ], fn ($v) => $v !== null && $v !== []))->values()->all()];
+    }
+
+    private function updateRows(User $user, array $args): array
+    {
+        [, $step] = $this->managedStep($user, $args);
+        $changes = array_values(array_filter((array) ($args['changes'] ?? []), fn ($c) => is_array($c) && isset($c['id'])));
+        if ($changes === []) {
+            throw new ToolError('changes is required: a list of {id, values?, status?}. See get_plan_step.');
+        }
+
+        return $this->saved($this->worklist($step), fn ($s) => $this->worklists->change($s, $changes));
+    }
+
+    private function checkRows(User $user, array $args): array
+    {
+        [, $step] = $this->managedStep($user, $args);
+        $ids = array_slice(array_map('strval', (array) ($args['ids'] ?? [])), 0, 5);
+
+        return $this->saved($this->worklist($step), fn ($s) => $this->worklists->look($s, $ids)) + ['checked' => $ids];
+    }
+
+    private function saved(ProjectStep $step, callable $do): array
+    {
+        try {
+            $step = $do($step);
+        } catch (ValidationException $e) {
+            throw new ToolError($e->getMessage());
+        } catch (HttpException $e) {
+            throw new ToolError($e->getMessage() ?: 'This step cannot be changed now.');
+        }
+        $handler = $this->worklists->handler($step);
+
+        return ['step' => $step->key, 'counts' => collect($handler->rows($step))->countBy('status')->all(), 'stops_approval' => $step->isApproved() ? [] : $handler->validate($step)];
+    }
+
+    private function worklist(ProjectStep $step): ProjectStep
+    {
+        return $this->worklists->handler($step) ? $step : throw new ToolError("{$step->name} has no work list. Use get_plan to read it.");
+    }
+
     private function refreshCompetitors(User $user, array $args): array
     {
         $project = $this->project($user, $args);
@@ -186,6 +265,12 @@ class WorkflowTools
     {
         $project = $this->project($user, $args);
         $this->requireManager($user, $project);
+
+        return [$project, $this->step($project, $args)];
+    }
+
+    private function step(Project $project, array $args): ProjectStep
+    {
         $ref = trim((string) ($args['step'] ?? ''));
         if ($ref === '') {
             throw new ToolError('step is required (a key such as competitor_analysis). Use get_plan.');
@@ -197,7 +282,7 @@ class WorkflowTools
             throw new ToolError("No plan step \"{$ref}\" in this project. Use get_plan to see the steps.");
         }
 
-        return [$project, $step];
+        return $step;
     }
 
     // ── Competitors ──────────────────────────────────────────────────────

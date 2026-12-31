@@ -68,6 +68,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/plan/keywords_sitemap/check', [\App\Modules\Plan\Http\KeywordsSitemapController::class, 'check'])->name('sitemap.check');
     Route::post('/projects/{project}/plan/keywords_sitemap/reset', [\App\Modules\Plan\Http\KeywordsSitemapController::class, 'reset'])->name('sitemap.reset');
     Route::post('/projects/{project}/plan/keyword_research/choose', [KeywordResearchController::class, 'choose'])->name('research.choose');
+    Route::post('/projects/{project}/plan/{key}/rows', [\App\Modules\Plan\Http\WorklistController::class, 'update'])->name('worklist.update');
+    Route::post('/projects/{project}/plan/{key}/run', [\App\Modules\Plan\Http\WorklistController::class, 'run'])->middleware('throttle:120,1')->name('worklist.run');
     Route::post('/projects/{project}/plan/{key}/approve', [PlanController::class, 'approve'])->name('plan.approve');
     Route::post('/projects/{project}/plan/{key}/reopen', [PlanController::class, 'reopen'])->name('plan.reopen');
     Route::post('/projects/{project}/plan/{key}/notes', [PlanController::class, 'notes'])->name('plan.notes');

@@ -232,3 +232,26 @@ a.c:hover{filter:brightness(.95)}
 .sm-live{border:1px solid var(--line);border-left:4px solid var(--t);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
 .sm-live strong{color:var(--t)}.sm-live ul{margin:0;padding-left:18px;font-size:14px;line-height:1.5}
 .sm-live .linkbtn[aria-disabled]{color:var(--muted);cursor:default}
+
+/* Plan steps that are a list to work through */
+.wl{display:flex;flex-direction:column;gap:16px}.wl .sm-bar .sm-chips{flex:1 1 auto}
+.wl-list{display:flex;flex-direction:column;gap:10px}
+.wl-card{background:#fff;border:1px solid var(--line);border-radius:12px;min-width:0}.wl-card.s-skip{opacity:.7}
+.wl-head{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;width:100%;padding:14px 18px;background:none;border:0;font:inherit;color:inherit;text-align:left;border-radius:12px}
+button.wl-head{cursor:pointer}button.wl-head:hover{background:#F8FAFC}button.wl-head:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.wl-name{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px}.wl-name .sm-path{white-space:normal;overflow-wrap:anywhere}
+.wl-tags{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wl-score{min-width:36px;padding:4px 6px;border-radius:8px;text-align:center;font-weight:700;font-size:13px}
+.wl-peek{padding:0 18px 14px;line-height:1.5}
+.wl-body{padding:0 18px 18px;display:flex;flex-direction:column;gap:14px}
+.wl-field{min-width:0}.wl-l{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin:0 0 6px}
+.wl-field .in{max-width:900px}.wl-field textarea.in{min-height:72px;line-height:1.5}
+.wl-now{background:#F8FAFC;border-radius:10px;padding:11px 14px;max-width:900px;overflow-wrap:anywhere;line-height:1.5}
+.wl-long{white-space:pre-wrap;line-height:1.6}
+.wl-foot{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:6px;min-height:16px}.wl-off{color:#B45309;font-weight:600}
+.wl-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;line-height:1.5}
+.wl-checks li{background:none;color:inherit;padding-left:24px;position:relative;overflow-wrap:anywhere}
+.wl-checks li::before{position:absolute;left:0;font-weight:700;content:"•";color:var(--muted)}
+.wl-checks li.y::before{content:"✓";color:#15803D}.wl-checks li.n::before{content:"✕";color:#B91C1C}
+.wl-info{line-height:1.5;overflow-wrap:anywhere}.wl-info ul,.wl-info ol{margin:0;padding-left:20px}
+.wl-acts{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
